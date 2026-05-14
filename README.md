@@ -1,0 +1,1 @@
+# Monitoramento-de-Tendencias-em-Manchetes-de-Noticias
