@@ -1,0 +1,19 @@
+# Build artifacts
+build/*
+monitor
+
+# Ignorar arquivos de dados e textos grandes
+*.csv
+*.txt
+
+# Exceção (opcional): se quiser manter o dummy.csv rastreado, descomente a linha abaixo
+# !data/dummy.csv
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
