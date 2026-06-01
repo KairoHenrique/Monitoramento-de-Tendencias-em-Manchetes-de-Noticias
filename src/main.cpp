@@ -11,29 +11,71 @@ int main(int argc, char* argv[]) {
         caminhoArquivo = argv[1];
     }
 
-    std::cout << "Iniciando o processamento do arquivo: " << caminhoArquivo << std::endl;
+    std::cout << "============================================" << std::endl;
+    std::cout << " Monitoramento de Tendencias em Manchetes" << std::endl;
+    std::cout << "============================================" << std::endl;
+    std::cout << "Arquivo: " << caminhoArquivo << std::endl;
+    std::cout << std::endl;
+
+    // ==========================================
+    // ETAPA 1: Leitura e pré-processamento
+    // ==========================================
+    std::cout << "[1/1] Lendo e pre-processando manchetes..." << std::endl;
 
     auto inicio = std::chrono::high_resolution_clock::now();
 
-    // Ler e processar os dados garantindo as regras de memória
     std::vector<Manchete> manchetes = LeitorDados::lerManchetes(caminhoArquivo);
 
     auto fim = std::chrono::high_resolution_clock::now();
     std::chrono::duration<double> duracao = fim - inicio;
 
-    if (!manchetes.empty()) {
-        std::cout << "Processamento concluido em " << duracao.count() << " segundos." << std::endl;
-        std::cout << "Total de manchetes processadas: " << manchetes.size() << std::endl;
-        
-        // Exemplo da primeira manchete para verificação
-        std::cout << "Tokens da primeira manchete (ID: " << manchetes[0].id << "): ";
-        for (const auto& token : manchetes[0].tokens) {
+    if (manchetes.empty()) {
+        std::cerr << "Nenhuma manchete processada. Verifique se o arquivo existe e esta preenchido." << std::endl;
+        return 1;
+    }
+
+    std::cout << "  Concluido em " << duracao.count() << " segundos." << std::endl;
+    std::cout << "  Total de manchetes validas: " << manchetes.size() << std::endl;
+    std::cout << std::endl;
+
+    // ==========================================
+    // Amostragem para verificação de corretude
+    // ==========================================
+    std::cout << "--- Amostragem de manchetes processadas ---" << std::endl;
+
+    // Mostra as 3 primeiras
+    size_t amostras = std::min(manchetes.size(), static_cast<size_t>(3));
+    for (size_t i = 0; i < amostras; ++i) {
+        std::cout << "  ID " << manchetes[i].id << ": ";
+        for (const auto& token : manchetes[i].tokens) {
             std::cout << "[" << token << "] ";
         }
         std::cout << std::endl;
-    } else {
-        std::cout << "Nenhuma manchete processada. Verifique se o arquivo existe e esta preenchido." << std::endl;
     }
+
+    // Mostra a última
+    if (manchetes.size() > 3) {
+        std::cout << "  ..." << std::endl;
+        const auto& ultima = manchetes.back();
+        std::cout << "  ID " << ultima.id << ": ";
+        for (const auto& token : ultima.tokens) {
+            std::cout << "[" << token << "] ";
+        }
+        std::cout << std::endl;
+    }
+
+    // Contagem total de tokens
+    size_t totalTokens = 0;
+    for (const auto& m : manchetes) {
+        totalTokens += m.tokens.size();
+    }
+    double mediaTokens = static_cast<double>(totalTokens) / manchetes.size();
+
+    std::cout << std::endl;
+    std::cout << "--- Estatisticas ---" << std::endl;
+    std::cout << "  Total de tokens: " << totalTokens << std::endl;
+    std::cout << "  Media de tokens por manchete: " << mediaTokens << std::endl;
+    std::cout << "============================================" << std::endl;
 
     return 0;
 }
