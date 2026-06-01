@@ -5,6 +5,7 @@
 
 std::vector<Manchete> LeitorDados::lerManchetes(const std::string& caminhoArquivo) {
     std::vector<Manchete> manchetes;
+
     std::ifstream arquivo(caminhoArquivo);
 
     if (!arquivo.is_open()) {
@@ -12,33 +13,61 @@ std::vector<Manchete> LeitorDados::lerManchetes(const std::string& caminhoArquiv
         return manchetes;
     }
 
-    std::string linha;
-    int idAtual = 1;
+    // Pré-aloca capacidade estimada para evitar realocações
+    // A base "A Million News Headlines" tem ~1.2 milhão de linhas
+    manchetes.reserve(1200000);
 
-    // Ignora o cabeçalho se houver (opcional, mas comum em CSV)
-    // Se a primeira linha for dados reais, remova o if abaixo ou ajuste conforme a base do Kaggle.
-    // A base A Million News Headlines tem cabeçalho "publish_date,headline_text".
-    // Vamos tentar ler a primeira linha como cabeçalho se ela conter "publish_date".
+    std::string linha;
+    linha.reserve(256); // Pré-aloca buffer de leitura
+
+    int idAtual = 0;
+
+    // Processa a primeira linha para detectar e pular o cabeçalho
     if (std::getline(arquivo, linha)) {
+        // Se a primeira linha contém "publish_date", é cabeçalho — ignora
         if (linha.find("publish_date") == std::string::npos) {
-            // Não é cabeçalho, então processa
-            Manchete m;
-            m.id = idAtual++;
-            m.tokens = ProcessadorTexto::processar(linha);
-            manchetes.push_back(m);
+            // Não é cabeçalho, processa como dados
+            std::string textoManchete = ProcessadorTexto::extrairManchete(linha);
+            if (!textoManchete.empty()) {
+                std::vector<std::string> tokens = ProcessadorTexto::processar(textoManchete);
+                if (!tokens.empty()) {
+                    Manchete m;
+                    m.id = idAtual;
+                    m.tokens = std::move(tokens);
+                    manchetes.push_back(std::move(m));
+                }
+            }
+            ++idAtual;
         }
     }
 
+    // Processa o restante das linhas
     while (std::getline(arquivo, linha)) {
-        Manchete m;
-        m.id = idAtual++;
-        m.tokens = ProcessadorTexto::processar(linha);
-        manchetes.push_back(m);
-        
-        // A string `linha` original será sobreescrita na próxima iteração,
+        // Extrai apenas o texto da manchete (ignora publish_date)
+        std::string textoManchete = ProcessadorTexto::extrairManchete(linha);
+
+        if (!textoManchete.empty()) {
+            std::vector<std::string> tokens = ProcessadorTexto::processar(textoManchete);
+
+            // Só armazena manchetes que resultam em ao menos 1 token válido
+            if (!tokens.empty()) {
+                Manchete m;
+                m.id = idAtual;
+                m.tokens = std::move(tokens);
+                manchetes.push_back(std::move(m));
+            }
+        }
+
+        ++idAtual;
+
+        // A string `linha` será reescrita na próxima iteração,
         // garantindo que não ocupemos memória com o texto bruto.
     }
 
     arquivo.close();
+
+    // Reduz capacidade extra do vetor para economizar memória
+    manchetes.shrink_to_fit();
+
     return manchetes;
 }
