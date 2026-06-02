@@ -1,4 +1,5 @@
 #include "LeitorDados.hpp"
+#include "AnalisadorFrequencia.hpp"
 #include <iostream>
 #include <chrono>
 
@@ -76,6 +77,10 @@ int main(int argc, char* argv[]) {
     std::cout << "  Total de tokens: " << totalTokens << std::endl;
     std::cout << "  Media de tokens por manchete: " << mediaTokens << std::endl;
     std::cout << "============================================" << std::endl;
+
+    std::cout << "[2/4] Analisando frequencias por janelas temporais..." << std::endl;
+    AnalisadorFrequencia::analisar(manchetes);
+
 
     return 0;
 }
