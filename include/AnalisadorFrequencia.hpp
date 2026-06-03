@@ -16,6 +16,12 @@ public:
        double taxaCrescimento;
     };
     
-    static void analisar(const std::vector<Manchete>& manchetes);
+    struct ResultadoAnalise
+    {
+        std::vector<PalavraRanking> topFrequentes;
+        std::vector<PalavraRanking> topEmergentes;
+    };
+    
+    static ResultadoAnalise analisar(const std::vector<Manchete>& manchetes);
 };
 #endif

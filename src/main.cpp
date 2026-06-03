@@ -1,7 +1,11 @@
 #include "LeitorDados.hpp"
 #include "AnalisadorFrequencia.hpp"
+#include "AnalisadorSimilaridade.hpp"
 #include <iostream>
 #include <chrono>
+
+// Índice da manchete alvo para análise de similaridade
+const int INDICE_ALVO = 0;
 
 int main(int argc, char* argv[]) {
     // Caminho padrão
@@ -79,8 +83,11 @@ int main(int argc, char* argv[]) {
     std::cout << "============================================" << std::endl;
 
     std::cout << "[2/4] Analisando frequencias por janelas temporais..." << std::endl;
-    AnalisadorFrequencia::analisar(manchetes);
+    AnalisadorFrequencia::ResultadoAnalise resultado = AnalisadorFrequencia::analisar(manchetes);
 
+    std::cout << "[3/4] Analise de similaridade textual..." << std::endl;
+    AnalisadorSimilaridade analisador(manchetes);
+    analisador.analisar(manchetes, resultado.topEmergentes, INDICE_ALVO);
 
     return 0;
 }

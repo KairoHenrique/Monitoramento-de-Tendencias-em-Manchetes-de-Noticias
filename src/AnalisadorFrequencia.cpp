@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <fstream>
 #include <iostream>
-void AnalisadorFrequencia::analisar(const std::vector<Manchete>& manchetes) 
+AnalisadorFrequencia::ResultadoAnalise AnalisadorFrequencia::analisar(const std::vector<Manchete>& manchetes) 
 {
     int tamanho = manchetes.size()/5;
     std::vector<std::unordered_map<std::string,int>> janelas(5); 
@@ -109,4 +109,10 @@ void AnalisadorFrequencia::analisar(const std::vector<Manchete>& manchetes)
     }
 
     std::cout << "Arquivos 'top100_frequentes.txt' e 'top100_emergentes.txt' gerados com sucesso!" << std::endl;
+
+    // Retorna os rankings para uso na análise de similaridade
+    ResultadoAnalise resultado;
+    resultado.topFrequentes = std::move(topFrequentes);
+    resultado.topEmergentes = std::move(topEmergentes);
+    return resultado;
 }
