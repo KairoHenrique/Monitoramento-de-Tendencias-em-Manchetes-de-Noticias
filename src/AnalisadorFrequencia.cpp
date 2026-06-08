@@ -4,69 +4,71 @@
 #include <iostream>
 AnalisadorFrequencia::ResultadoAnalise AnalisadorFrequencia::analisar(const std::vector<Manchete>& manchetes) 
 {
-    int tamanho = manchetes.size()/5;
-    std::vector<std::unordered_map<std::string,int>> janelas(5); 
+    int tamanho = manchetes.size() / 5;
     
-    for(int i=0;i<5;i++)
-    {
-        int inicio = tamanho * i;
-        int fim;
-        if (i==4) fim = manchetes.size();
-        else fim = (i+1)*tamanho;
+    // Apenas 2 janelas (primeira e última) em vez de 5 — são as únicas usadas no Cp
+    std::unordered_map<std::string, int> janela0;
+    std::unordered_map<std::string, int> janela4;
+    std::unordered_map<std::string, int> freqGlobal;
 
-        for(int j=inicio;j<fim;j++)
+    // Uma única passada pelas manchetes: acumula freqGlobal sempre,
+    // e só alimenta janela0/janela4 nos intervalos correspondentes
+    int limiteJ0 = tamanho;
+    int inicioJ4 = tamanho * 4;
+    
+    for (size_t j = 0; j < manchetes.size(); j++)
+    {
+        for (const std::string& token : manchetes[j].tokens)
         {
-            for (const std::string& token : manchetes[j].tokens) 
-            {
-                janelas[i][token]++;
-            }
+            freqGlobal[token]++;
+            
+            if (static_cast<int>(j) < limiteJ0)
+                janela0[token]++;
+            else if (static_cast<int>(j) >= inicioJ4)
+                janela4[token]++;
         }
     }
-    std:: unordered_map<std::string,int>freqGlobal;
-    for(int i=0;i<5;i++)
-    {
-        for (const auto& par : janelas[i])
-        {
-            freqGlobal[par.first] += par.second;
-        }
-    }
 
-    std::unordered_map<std::string,double>Cp;
-
-    for (const auto& par : freqGlobal)
-    {
-        int f1 = janelas[0][par.first];
-        int f5 = janelas[4][par.first];
-        Cp[par.first] = (double)(f5 - f1) / (f1 + 1);
-    }
-    
-    std::vector<PalavraRanking>ranking;
+    // Constrói o ranking direto, sem mapa Cp intermediário
+    std::vector<PalavraRanking> ranking;
     ranking.reserve(freqGlobal.size());
-    
-    for(const auto& par : freqGlobal)
-    {
-        PalavraRanking p;
-        p.palavra = par.first;
-        p.frequenciaGlobal = par.second;
-        p.taxaCrescimento = Cp[par.first];
-        ranking.push_back(p);
-    }
-    
-    std::vector<PalavraRanking> topFrequentes = ranking;
-    std::vector<PalavraRanking> topEmergentes = ranking;
 
-        
-    std::partial_sort(topFrequentes.begin(), topFrequentes.begin() + 100, topFrequentes.end(),[](const PalavraRanking& a, const PalavraRanking& b) 
+    for (auto& par : freqGlobal)
+    {
+        // find() em vez de operator[] — não insere chaves fantasma
+        auto it0 = janela0.find(par.first);
+        auto it4 = janela4.find(par.first);
+        int f1 = (it0 != janela0.end()) ? it0->second : 0;
+        int f5 = (it4 != janela4.end()) ? it4->second : 0;
+
+        PalavraRanking p;
+        p.palavra = std::move(par.first);       // move a string, evita cópia
+        p.frequenciaGlobal = par.second;
+        p.taxaCrescimento = static_cast<double>(f5 - f1) / (f1 + 1);
+        ranking.push_back(std::move(p));
+    }
+
+    // Libera memória dos mapas que não são mais necessários
+    freqGlobal.clear();
+    janela0.clear();
+    janela4.clear();
+
+    // partial_sort no próprio vetor, depois copia só os 100 — sem duplicar o vetor inteiro
+    size_t topN = std::min<size_t>(100, ranking.size());
+
+    std::partial_sort(ranking.begin(), ranking.begin() + topN, ranking.end(),
+        [](const PalavraRanking& a, const PalavraRanking& b) 
         {
             return a.frequenciaGlobal > b.frequenciaGlobal; 
         });
-    topFrequentes.resize(100); 
+    std::vector<PalavraRanking> topFrequentes(ranking.begin(), ranking.begin() + topN);
 
-    std::partial_sort(topEmergentes.begin(), topEmergentes.begin() + 100, topEmergentes.end(),[](const PalavraRanking& a, const PalavraRanking& b) 
+    std::partial_sort(ranking.begin(), ranking.begin() + topN, ranking.end(),
+        [](const PalavraRanking& a, const PalavraRanking& b) 
         {
             return a.taxaCrescimento > b.taxaCrescimento; 
         });
-    topEmergentes.resize(100);
+    std::vector<PalavraRanking> topEmergentes(ranking.begin(), ranking.begin() + topN);
 
     
     
