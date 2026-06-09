@@ -43,7 +43,7 @@ void AnalisadorFrequencia::salvarRankings(const std::vector<PalavraRanking>& top
 // diretamente em vez de unordered_map: O(1) sem hashing nem nos.
 // ==========================================
 AnalisadorFrequencia::ResultadoAnalise
-AnalisadorFrequencia::analisar(const std::vector<Manchete>& manchetes,
+AnalisadorFrequencia::analisar(const CorpusManchetes& corpus,
                                const Dicionario& dicionario) {
     const std::size_t totalPalavras = dicionario.tamanho();
 
@@ -51,14 +51,14 @@ AnalisadorFrequencia::analisar(const std::vector<Manchete>& manchetes,
     std::vector<int> janela0(totalPalavras, 0);
     std::vector<int> janela4(totalPalavras, 0);
 
-    const int tamanhoJanela = static_cast<int>(manchetes.size()) / 5;
+    const int tamanhoJanela = static_cast<int>(corpus.size()) / 5;
     const int limiteJ0 = tamanhoJanela;
     const int inicioJ4 = tamanhoJanela * 4;
 
-    for (std::size_t j = 0; j < manchetes.size(); ++j) {
+    for (std::size_t j = 0; j < corpus.size(); ++j) {
         const bool emJ0 = static_cast<int>(j) < limiteJ0;
         const bool emJ4 = static_cast<int>(j) >= inicioJ4;
-        for (const WordId token : manchetes[j].tokens) {
+        for (const WordId token : corpus.tokens(j)) {
             ++freqGlobal[token];
             if (emJ0) {
                 ++janela0[token];

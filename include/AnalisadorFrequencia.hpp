@@ -20,7 +20,7 @@ public:
         std::vector<PalavraRanking> topEmergentes;
     };
 
-    static ResultadoAnalise analisar(const std::vector<Manchete>& manchetes,
+    static ResultadoAnalise analisar(const CorpusManchetes& corpus,
                                      const Dicionario& dicionario);
 
 private:

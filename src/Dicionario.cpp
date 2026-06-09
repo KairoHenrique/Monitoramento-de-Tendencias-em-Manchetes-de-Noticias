@@ -11,16 +11,6 @@ std::size_t proximaPotenciaDe2(std::size_t valor) {
     return potencia;
 }
 
-// FNV-1a 64 bits: rapido e com boa dispersao para strings curtas.
-inline std::uint64_t fnv1a(std::string_view dados) {
-    std::uint64_t hash = 1469598103934665603ULL;
-    for (unsigned char caractere : dados) {
-        hash ^= caractere;
-        hash *= 1099511628211ULL;
-    }
-    return hash;
-}
-
 } // namespace
 
 Dicionario::Dicionario() : Dicionario(std::size_t(1) << 18) {}
@@ -47,13 +37,26 @@ void Dicionario::redimensionar(std::size_t novaCapacidade) {
     }
 }
 
+void Dicionario::reservar(std::size_t numEntradas) {
+    // Capacidade necessaria para manter carga < 0.7 com numEntradas palavras.
+    const std::size_t necessaria = proximaPotenciaDe2((numEntradas * 10 / 7) + 1);
+    if (necessaria > baldes_.size()) {
+        redimensionar(necessaria);
+    }
+    palavras_.reserve(numEntradas);
+    hashes_.reserve(numEntradas);
+}
+
 WordId Dicionario::obterOuInserir(std::string_view palavra) {
+    return obterOuInserir(palavra, fnv::hash(palavra));
+}
+
+WordId Dicionario::obterOuInserir(std::string_view palavra, std::uint64_t hash) {
     // Mantem o fator de carga abaixo de ~0.7 para preservar o probing rapido.
     if ((palavras_.size() + 1) * 10 >= baldes_.size() * 7) {
         redimensionar(baldes_.size() * 2);
     }
 
-    const std::uint64_t hash = fnv1a(palavra);
     std::size_t slot = hash & mascara_;
 
     while (baldes_[slot] != ID_INVALIDO) {
@@ -72,7 +75,7 @@ WordId Dicionario::obterOuInserir(std::string_view palavra) {
 }
 
 WordId Dicionario::obter(std::string_view palavra) const {
-    const std::uint64_t hash = fnv1a(palavra);
+    const std::uint64_t hash = fnv::hash(palavra);
     std::size_t slot = hash & mascara_;
 
     while (baldes_[slot] != ID_INVALIDO) {
