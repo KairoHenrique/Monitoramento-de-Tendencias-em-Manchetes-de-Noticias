@@ -1,73 +1,175 @@
 #include "LeitorDados.hpp"
 #include "ProcessadorTexto.hpp"
-#include <fstream>
+
+#include <algorithm>
+#include <fcntl.h>
 #include <iostream>
+#include <string_view>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <thread>
+#include <unistd.h>
 
-std::vector<Manchete> LeitorDados::lerManchetes(const std::string& caminhoArquivo) {
-    std::vector<Manchete> manchetes;
+namespace {
 
-    std::ifstream arquivo(caminhoArquivo);
-
-    if (!arquivo.is_open()) {
-        std::cerr << "Erro ao abrir o arquivo: " << caminhoArquivo << std::endl;
-        return manchetes;
+// Encontra o byte seguinte ao proximo '\n' a partir de 'pos' (ou 'fim').
+// Usado para alinhar os limites de cada bloco ao inicio de uma linha.
+std::size_t avancarParaProximaLinha(const char* dados, std::size_t pos, std::size_t fim) {
+    while (pos < fim && dados[pos] != '\n') {
+        ++pos;
     }
+    if (pos < fim) {
+        ++pos;
+    }
+    return pos;
+}
 
-    // Pré-aloca capacidade estimada para evitar realocações
-    // A base "A Million News Headlines" tem ~1.2 milhão de linhas
-    manchetes.reserve(1200000);
+} // namespace
 
-    std::string linha;
-    linha.reserve(256); // Pré-aloca buffer de leitura
+// ==========================================
+// Processa um bloco contiguo [inicio, fim) do arquivo mapeado.
+// Cada thread mantem dicionario e manchetes LOCAIS (sem sincronizacao).
+// Os IDs das manchetes sao locais ao bloco e ajustados na fase de merge.
+// ==========================================
+void LeitorDados::processarBloco(const char* dados, std::size_t inicio,
+                                 std::size_t fim, ParteLocal& saida) {
+    std::vector<WordId> tokens;
+    tokens.reserve(16);
 
-    int idAtual = 0;
-
-    // Processa a primeira linha para detectar e pular o cabeçalho
-    if (std::getline(arquivo, linha)) {
-        // Se a primeira linha contém "publish_date", é cabeçalho — ignora
-        if (linha.find("publish_date") == std::string::npos) {
-            // Não é cabeçalho, processa como dados
-            std::string textoManchete = ProcessadorTexto::extrairManchete(linha);
-            if (!textoManchete.empty()) {
-                std::vector<std::string> tokens = ProcessadorTexto::processar(textoManchete);
-                if (!tokens.empty()) {
-                    Manchete m;
-                    m.id = idAtual;
-                    m.tokens = std::move(tokens);
-                    manchetes.push_back(std::move(m));
-                }
-            }
-            ++idAtual;
+    std::size_t i = inicio;
+    while (i < fim) {
+        std::size_t fimLinha = i;
+        while (fimLinha < fim && dados[fimLinha] != '\n') {
+            ++fimLinha;
         }
-    }
 
-    // Processa o restante das linhas
-    while (std::getline(arquivo, linha)) {
-        // Extrai apenas o texto da manchete (ignora publish_date)
-        std::string textoManchete = ProcessadorTexto::extrairManchete(linha);
+        std::string_view linha(dados + i, fimLinha - i);
+        if (!linha.empty() && linha.back() == '\r') {
+            linha.remove_suffix(1); // tolera arquivos com terminacao CRLF
+        }
 
-        if (!textoManchete.empty()) {
-            std::vector<std::string> tokens = ProcessadorTexto::processar(textoManchete);
+        const std::uint32_t indiceLocal = saida.linhas;
+        ++saida.linhas;
 
-            // Só armazena manchetes que resultam em ao menos 1 token válido
+        const std::string_view texto = ProcessadorTexto::extrairManchete(linha);
+        if (!texto.empty()) {
+            tokens.clear();
+            ProcessadorTexto::processar(texto, saida.dicionario, tokens);
             if (!tokens.empty()) {
-                Manchete m;
-                m.id = idAtual;
-                m.tokens = std::move(tokens);
-                manchetes.push_back(std::move(m));
+                Manchete manchete;
+                manchete.id = static_cast<int>(indiceLocal);
+                manchete.tokens.assign(tokens.begin(), tokens.end());
+                saida.manchetes.push_back(std::move(manchete));
             }
         }
 
-        ++idAtual;
+        i = fimLinha + 1;
+    }
+}
 
-        // A string `linha` será reescrita na próxima iteração,
-        // garantindo que não ocupemos memória com o texto bruto.
+// ==========================================
+// Une os resultados parciais num dicionario e vetor de manchetes globais.
+// Para cada bloco, constroi um remapeamento (ID local -> ID global) e
+// ajusta os IDs das manchetes pelo offset de linhas dos blocos anteriores.
+// ==========================================
+LeitorDados::Resultado LeitorDados::mesclar(std::vector<ParteLocal>& partes) {
+    Resultado resultado;
+
+    std::size_t totalManchetes = 0;
+    for (const auto& parte : partes) {
+        totalManchetes += parte.manchetes.size();
+    }
+    resultado.manchetes.reserve(totalManchetes);
+
+    std::uint32_t offsetLinhas = 0;
+    for (auto& parte : partes) {
+        std::vector<WordId> remap(parte.dicionario.tamanho());
+        for (WordId idLocal = 0; idLocal < static_cast<WordId>(parte.dicionario.tamanho());
+             ++idLocal) {
+            remap[idLocal] = resultado.dicionario.obterOuInserir(
+                parte.dicionario.palavra(idLocal));
+        }
+
+        for (auto& manchete : parte.manchetes) {
+            for (WordId& token : manchete.tokens) {
+                token = remap[token];
+            }
+            manchete.id += static_cast<int>(offsetLinhas);
+            resultado.manchetes.push_back(std::move(manchete));
+        }
+
+        offsetLinhas += parte.linhas;
     }
 
-    arquivo.close();
+    return resultado;
+}
 
-    // Reduz capacidade extra do vetor para economizar memória
-    manchetes.shrink_to_fit();
+// ==========================================
+// Leitura principal: mmap do arquivo + divisao em blocos por thread.
+// ==========================================
+LeitorDados::Resultado LeitorDados::lerManchetes(const std::string& caminhoArquivo) {
+    const int fd = ::open(caminhoArquivo.c_str(), O_RDONLY);
+    if (fd < 0) {
+        std::cerr << "Erro ao abrir o arquivo: " << caminhoArquivo << std::endl;
+        return {};
+    }
 
-    return manchetes;
+    struct stat info {};
+    if (::fstat(fd, &info) != 0 || info.st_size <= 0) {
+        ::close(fd);
+        return {};
+    }
+    const std::size_t tamanho = static_cast<std::size_t>(info.st_size);
+
+    void* mapeado = ::mmap(nullptr, tamanho, PROT_READ, MAP_PRIVATE, fd, 0);
+    if (mapeado == MAP_FAILED) {
+        std::cerr << "Erro ao mapear o arquivo na memoria." << std::endl;
+        ::close(fd);
+        return {};
+    }
+    const char* dados = static_cast<const char*>(mapeado);
+    ::madvise(mapeado, tamanho, MADV_SEQUENTIAL);
+
+    // Detecta e pula o cabecalho ("publish_date,headline_text").
+    std::size_t inicioDados = 0;
+    {
+        std::size_t fimPrimeira = 0;
+        while (fimPrimeira < tamanho && dados[fimPrimeira] != '\n') {
+            ++fimPrimeira;
+        }
+        std::string_view primeira(dados, fimPrimeira);
+        if (primeira.find("publish_date") != std::string_view::npos) {
+            inicioDados = (fimPrimeira < tamanho) ? fimPrimeira + 1 : tamanho;
+        }
+    }
+
+    const unsigned numThreads = std::max(1u, std::thread::hardware_concurrency());
+
+    // Limites de cada bloco, alinhados ao inicio de linha.
+    std::vector<std::size_t> limites(numThreads + 1);
+    limites[0] = inicioDados;
+    for (unsigned t = 1; t < numThreads; ++t) {
+        const std::size_t aproximado =
+            inicioDados + (tamanho - inicioDados) * t / numThreads;
+        limites[t] = std::min(avancarParaProximaLinha(dados, aproximado, tamanho), tamanho);
+    }
+    limites[numThreads] = tamanho;
+
+    std::vector<ParteLocal> partes(numThreads);
+    std::vector<std::thread> threads;
+    threads.reserve(numThreads);
+    for (unsigned t = 0; t < numThreads; ++t) {
+        threads.emplace_back(processarBloco, dados, limites[t], limites[t + 1],
+                             std::ref(partes[t]));
+    }
+    for (auto& thread : threads) {
+        thread.join();
+    }
+
+    Resultado resultado = mesclar(partes);
+
+    ::munmap(mapeado, tamanho);
+    ::close(fd);
+
+    return resultado;
 }

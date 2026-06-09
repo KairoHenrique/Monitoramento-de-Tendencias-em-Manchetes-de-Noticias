@@ -1,34 +1,45 @@
 #ifndef ANALISADOR_SIMILARIDADE_HPP
 #define ANALISADOR_SIMILARIDADE_HPP
 
-#include "Manchete.hpp"
 #include "AnalisadorFrequencia.hpp"
-#include <string>
+#include "Dicionario.hpp"
+#include "Manchete.hpp"
+#include <cstdint>
 #include <vector>
-#include <unordered_map>
 
 class AnalisadorSimilaridade {
-private:
-    // Índice invertido: cada token mapeia para as posições das manchetes que o contêm
-    // Permite busca eficiente sem comparar com todas as manchetes (O(n²))
-    std::unordered_map<std::string, std::vector<int>> indiceInvertido;
+public:
+    AnalisadorSimilaridade(const std::vector<Manchete>& manchetes,
+                           const Dicionario& dicionario);
 
-    // Pré-processa o índice invertido a partir do vetor de manchetes
+    // Dada a posicao de uma manchete alvo, encontra as 10 mais similares
+    // (Jaccard >= 70%) usando indice invertido, poda por tamanho e min-heap.
+    void analisar(const std::vector<Manchete>& manchetes,
+                  const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes,
+                  int indiceAlvo);
+
+private:
     void construirIndice(const std::vector<Manchete>& manchetes);
 
-    // Calcula o índice de Jaccard entre dois conjuntos de tokens
-    double calcularJaccard(const std::vector<std::string>& tokensA,
-                            const std::vector<std::string>& tokensB);
+    void imprimirSimilares(const std::vector<Manchete>& manchetes,
+                           const std::vector<std::pair<double, int>>& similares);
 
-public:
-    // Construtor: recebe as manchetes e constrói o índice invertido
-    AnalisadorSimilaridade(const std::vector<Manchete>& manchetes);
+    void imprimirKeyWords(
+        const std::vector<Manchete>& manchetes,
+        const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes,
+        const std::vector<std::pair<double, int>>& similares);
 
-    // Dado o índice de uma manchete alvo, encontra as 10 mais similares (>= 70%)
-    // usando o índice invertido para busca eficiente
-    void analisar(const std::vector<Manchete>& manchetes,
-                   const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes,
-                   int indiceAlvo);
+    const Dicionario& dicionario_;
+
+    // Indice invertido por WordId: token -> posicoes das manchetes que o contem.
+    std::vector<std::vector<int>> indiceInvertido_;
+
+    // Quantidade de tokens UNICOS por manchete (para poda por tamanho).
+    std::vector<int> tamanhoUnico_;
+
+    // Array de "stamps" reutilizado para interseccao sem alocar conjuntos.
+    std::vector<std::uint32_t> stamps_;
+    std::uint32_t stampAtual_ = 0;
 };
 
-#endif
+#endif // ANALISADOR_SIMILARIDADE_HPP
