@@ -10,7 +10,7 @@ void AnalisadorFrequencia::salvarRankings(const std::vector<PalavraRanking>& top
                                           const std::vector<PalavraRanking>& topEmergentes) {
     std::cout << "Salvando resultados em arquivos..." << std::endl;
 
-    std::ofstream outFreq("top100_frequentes.txt");
+    std::ofstream outFreq("results/top100_frequentes.txt");
     if (outFreq.is_open()) {
         outFreq << "Rank;Palavra;Frequencia_Global\n";
         for (std::size_t i = 0; i < topFrequentes.size(); ++i) {
@@ -18,10 +18,10 @@ void AnalisadorFrequencia::salvarRankings(const std::vector<PalavraRanking>& top
                     << topFrequentes[i].frequenciaGlobal << "\n";
         }
     } else {
-        std::cerr << "Erro ao criar top100_frequentes.txt" << std::endl;
+        std::cerr << "Erro ao criar results/top100_frequentes.txt" << std::endl;
     }
 
-    std::ofstream outEmerg("top100_emergentes.txt");
+    std::ofstream outEmerg("results/top100_emergentes.txt");
     if (outEmerg.is_open()) {
         outEmerg << "Rank;Palavra;Taxa_Crescimento;Frequencia_Global\n";
         for (std::size_t i = 0; i < topEmergentes.size(); ++i) {
@@ -30,10 +30,10 @@ void AnalisadorFrequencia::salvarRankings(const std::vector<PalavraRanking>& top
                      << topEmergentes[i].frequenciaGlobal << "\n";
         }
     } else {
-        std::cerr << "Erro ao criar top100_emergentes.txt" << std::endl;
+        std::cerr << "Erro ao criar results/top100_emergentes.txt" << std::endl;
     }
 
-    std::cout << "Arquivos 'top100_frequentes.txt' e 'top100_emergentes.txt' gerados com sucesso!"
+    std::cout << "Arquivos 'results/top100_frequentes.txt' e 'results/top100_emergentes.txt' gerados com sucesso!"
               << std::endl;
 }
 
