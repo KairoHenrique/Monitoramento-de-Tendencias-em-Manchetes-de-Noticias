@@ -1,6 +1,7 @@
 # Variáveis do compilador e de flags
 CXX = g++
-CXXFLAGS = -std=c++17 -Wall -Wextra -O3
+CXXFLAGS = -std=c++17 -Wall -Wextra -O3 -march=native -pthread -DNDEBUG \
+           -funroll-loops -fomit-frame-pointer
 INCLUDES = -I./include
 
 # Diretórios

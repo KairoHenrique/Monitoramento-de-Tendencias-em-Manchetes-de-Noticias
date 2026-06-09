@@ -1,97 +1,85 @@
 #include "ProcessadorTexto.hpp"
 
 // ==========================================
-// Tabela de Lookup estática pré-computada
+// Tabela de Lookup estatica pre-computada
+// 0  -> caractere descartavel
+// ' ' -> separador de tokens
+// outro -> letra ja normalizada para minuscula
 // ==========================================
-
-std::array<char, 256> ProcessadorTexto::inicializarTabela() {
-    std::array<char, 256> tabela{};
-
-    // Inicializa tudo como 0 (caractere a descartar)
+std::array<unsigned char, 256> ProcessadorTexto::inicializarTabela() {
+    std::array<unsigned char, 256> tabela{};
     tabela.fill(0);
 
-    // Espaços e tabs viram ' '
-    tabela[static_cast<unsigned char>(' ')]  = ' ';
+    tabela[static_cast<unsigned char>(' ')] = ' ';
     tabela[static_cast<unsigned char>('\t')] = ' ';
 
-    // Letras minúsculas mapeiam para si mesmas
     for (char c = 'a'; c <= 'z'; ++c) {
-        tabela[static_cast<unsigned char>(c)] = c;
+        tabela[static_cast<unsigned char>(c)] = static_cast<unsigned char>(c);
     }
-
-    // Letras maiúsculas mapeiam para minúsculas
     for (char c = 'A'; c <= 'Z'; ++c) {
-        tabela[static_cast<unsigned char>(c)] = static_cast<char>(c + ('a' - 'A'));
+        tabela[static_cast<unsigned char>(c)] =
+            static_cast<unsigned char>(c + ('a' - 'A'));
     }
-
     return tabela;
 }
 
-const std::array<char, 256> ProcessadorTexto::tabelaLookup = ProcessadorTexto::inicializarTabela();
+const std::array<unsigned char, 256> ProcessadorTexto::tabelaLookup =
+    ProcessadorTexto::inicializarTabela();
 
 // ==========================================
-// Extração da manchete de uma linha CSV
+// Extracao da manchete (tudo apos a primeira virgula)
 // ==========================================
-
-std::string ProcessadorTexto::extrairManchete(const std::string& linhaCSV) {
-    // Formato esperado: "YYYYMMDD,headline text here"
-    // Encontra a primeira vírgula e retorna tudo após ela
-    auto pos = linhaCSV.find(',');
-    if (pos == std::string::npos || pos + 1 >= linhaCSV.size()) {
+std::string_view ProcessadorTexto::extrairManchete(std::string_view linhaCSV) {
+    const auto pos = linhaCSV.find(',');
+    if (pos == std::string_view::npos || pos + 1 >= linhaCSV.size()) {
         return {};
     }
     return linhaCSV.substr(pos + 1);
 }
 
 // ==========================================
-// Processamento otimizado do texto
+// Tokenizacao + conversao direta para WordId
 // ==========================================
+void ProcessadorTexto::processar(std::string_view texto, Dicionario& dicionario,
+                                 std::vector<WordId>& saida) {
+    // Buffer reutilizado por thread para montar o token normalizado,
+    // evitando alocacao na heap a cada palavra (hot path).
+    thread_local std::string buffer;
 
-std::vector<std::string> ProcessadorTexto::processar(const std::string& linha) {
-    std::vector<std::string> tokens;
-    tokens.reserve(8); // Estimativa conservadora para manchetes típicas
-
-    const char* dados = linha.data();
-    const size_t tamanho = linha.size();
-
-    size_t i = 0;
+    const char* dados = texto.data();
+    const std::size_t tamanho = texto.size();
+    std::size_t i = 0;
 
     while (i < tamanho) {
-        // Pula espaços e caracteres descartáveis entre tokens
+        // Pula separadores e caracteres descartaveis ate o inicio de um token.
         while (i < tamanho) {
-            char mapeado = tabelaLookup[static_cast<unsigned char>(dados[i])];
+            const unsigned char mapeado = tabelaLookup[static_cast<unsigned char>(dados[i])];
             if (mapeado != 0 && mapeado != ' ') {
-                break; // Encontrou início de um token (letra válida)
+                break;
             }
             ++i;
         }
+        if (i >= tamanho) {
+            break;
+        }
 
-        if (i >= tamanho) break;
-
-        // Buffer temporário para montar o token em minúsculas
-        // Evita alocação na heap para tokens pequenos (SSO cuida disso para std::string)
-        std::string token;
-        token.reserve(12); // Tamanho médio estimado de um token
-
+        buffer.clear();
         while (i < tamanho) {
-            char mapeado = tabelaLookup[static_cast<unsigned char>(dados[i])];
-            if (mapeado == ' ' || mapeado == 0) {
-                // Se é espaço, é fim do token
-                // Se é caractere descartável no meio (ex: hífen, apóstrofo), também separa
-                if (mapeado == ' ') break;
-                // Caractere descartável no meio de palavra: pula sem quebrar token
-                ++i;
+            const unsigned char mapeado = tabelaLookup[static_cast<unsigned char>(dados[i])];
+            if (mapeado == ' ') {
+                break; // fim do token
+            }
+            if (mapeado == 0) {
+                ++i;   // descartavel no meio da palavra: ignora sem quebrar
                 continue;
             }
-            token += mapeado;
+            buffer.push_back(static_cast<char>(mapeado));
             ++i;
         }
 
-        // 4. Restrição de comprimento: descartar tokens <= 3 caracteres
-        if (token.length() > 3) {
-            tokens.push_back(std::move(token));
+        // Restricao de comprimento: descarta tokens com <= 3 caracteres.
+        if (buffer.size() > 3) {
+            saida.push_back(dicionario.obterOuInserir(buffer));
         }
     }
-
-    return tokens;
 }
