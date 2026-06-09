@@ -64,7 +64,7 @@ Monitoramento-de-Tendencias-em-Manchetes-de-Noticias/
 │   ├── AnalisadorFrequencia.hpp # Frequências e termos emergentes
 │   └── AnalisadorSimilaridade.hpp # Índice invertido + Jaccard
 ├── src/                          # Implementações (.cpp)
-│   ├── main.cpp                  # Orquestração, Etapas 2+3 em paralelo, medição de tempos
+│   ├── main.cpp                  # Orquestração e medição de tempos
 │   ├── Manchete.cpp              # Corpus flat (buffer contíguo de tokens)
 │   ├── Dicionario.cpp
 │   ├── ProcessadorTexto.cpp
@@ -87,8 +87,8 @@ classe com responsabilidade única:
 flowchart TD
     A["input.csv<br/>(1,24M linhas)"] --> B["Etapa 1 — LeitorDados<br/>mmap + N threads<br/>normaliza, tokeniza, gera WordId (hash FNV no scan)"]
     B --> C["CorpusManchetes (SoA)<br/>tokens uint32_t em buffer flat<br/>+ Dicionário global"]
-    C --> D["Etapa 2 — AnalisadorFrequencia<br/>(thread A, paralela)<br/>contagem por janelas (J1..J5)<br/>Top-100 frequentes e emergentes"]
-    C --> E["Etapa 3 — AnalisadorSimilaridade<br/>(thread B, paralela)<br/>constrói índice invertido<br/>(token → manchetes)"]
+    C --> D["Etapa 2 — AnalisadorFrequencia<br/>contagem por janelas (J1..J5)<br/>Top-100 frequentes e emergentes"]
+    C --> E["Etapa 3 — AnalisadorSimilaridade<br/>constrói índice invertido<br/>(token → manchetes)"]
     D --> F["Etapa 4 — Similaridade da manchete alvo<br/>poda por tamanho + Jaccard (stamp)<br/>min-heap Top-10 + key-words"]
     E --> F
     D --> G["results/top100_frequentes.txt<br/>results/top100_emergentes.txt"]
@@ -102,12 +102,11 @@ flowchart TD
    `WordId` (inteiro) usando um dicionário local; o **hash FNV-1a é calculado
    durante a própria tokenização** (sem segunda passada). Ao final, os dicionários
    locais são mesclados em um global. **Nenhuma cópia do texto bruto** é mantida.
-2 e 3. **Frequências e índice invertido (em paralelo)** — como as duas tarefas só
-   *leem* o corpus e o dicionário, rodam em **duas threads simultâneas**. A Etapa 2
-   conta a frequência global e nas janelas temporais (vetores indexados por ID),
-   calcula $C(p)$ e extrai os Top-100 por `partial_sort`. A Etapa 3 monta o **índice
-   invertido** (token → posições das manchetes), permitindo achar candidatos sem
-   varrer toda a base. O bloco custa ~`max(Etapa 2, Etapa 3)` em vez da soma.
+2. **Frequências e emergentes** — uma única passada conta a frequência global e nas
+   janelas temporais (vetores indexados por ID), calcula $C(p)$ e extrai os
+   Top-100 por `partial_sort`.
+3. **Índice invertido** — mapeia cada token (ID) para as posições das manchetes que
+   o contêm, permitindo achar candidatos sem varrer toda a base.
 4. **Similaridade** — para a manchete alvo, busca candidatos pelo índice, aplica
    **poda por tamanho**, calcula o Jaccard com **array de carimbos** (sem alocação)
    e mantém as 10 melhores em um **min-heap**; por fim cruza com as emergentes.
@@ -130,18 +129,18 @@ abaixo são a **mediana de 20 execuções** na máquina de teste (use
 | Etapa | Tempo (CPU) | Observação |
 |-------|------------:|-----------|
 | 1 — Leitura + Tokenização | ~0,51 s | dominante (~70% do total) |
-| 2 — Frequências / janelas | ~0,06 s | roda **em paralelo** com a Etapa 3 |
-| 3 — Índice invertido | ~0,22 s | roda **em paralelo** com a Etapa 2 |
-| 4 — Similaridade (Jaccard) | ~0,006 s | busca direcionada |
-| **Tempo total (parede)** | **~0,70 s** | $\approx$ Etapa 1 + max(E2, E3) + E4 |
+| 2 — Frequências / janelas | ~0,04 s | ~6% |
+| 3 — Índice invertido | ~0,13 s | ~22% |
+| 4 — Similaridade (Jaccard) | ~0,003 s | ~1% |
+| **Total** | **~0,60 s** | 100% |
 
 **Discussão.** O custo é claramente dominado pela **Etapa 1** (I/O + tokenização):
-ela toca *todos* os 6,3 milhões de tokens e constrói o dicionário. As Etapas 2 e 3
-são independentes e **rodam em paralelo**, então o bloco custa ~`max(0,06; 0,22)`
-em vez da soma. A Etapa 4, que seria $O(n^2)$ na abordagem ingênua, custa **~6 ms**
-— graças ao índice invertido e à poda por tamanho, que reduzem o espaço de busca a
-poucas dezenas de candidatos em vez de 1,24 milhão. Isso confirma a tese do
-trabalho: **a escolha das estruturas de dados é o que torna o problema tratável**.
+ela toca *todos* os 6,3 milhões de tokens e constrói o dicionário. A Etapa 4, que
+seria $O(n^2)$ na abordagem ingênua, custa **~3 ms** — graças ao índice invertido
+e à poda por tamanho, que reduzem o espaço de busca a poucas dezenas de candidatos
+em vez de 1,24 milhão. Paralelizar as Etapas 2 e 3 **foi testado e descartado**
+(contenção de memória; sem ganho líquido). Isso confirma a tese do trabalho:
+**a escolha das estruturas de dados é o que torna o problema tratável**.
 
 > ⚠️ Execuções isoladas variam (±0,1 s) por causa de *page cache* e processos em
 > segundo plano; por isso reportamos a **mediana de 20 execuções**, não uma corrida
@@ -164,10 +163,10 @@ o número de núcleos disponíveis (via `taskset`):
 
 **Discussão.** O ganho é real, porém **sublinear**: a leitura via `mmap` envolve
 *page faults* tratados pelo kernel e a tokenização é limitada por **largura de
-banda de memória**, não só por CPU. Ainda assim, paralelizar a etapa certa derruba
-o tempo da Etapa 1 de ~1,68 s (1 núcleo) para ~0,51 s (12 núcleos). As Etapas 2 e 3
-foram paralelizadas **entre si** (são independentes); a Etapa 4 fica single-thread
-de propósito (custa ~6 ms, paralelizar não compensa).
+banda de memória**, não só por CPU. Ainda assim, paralelizar a **Etapa 1** derruba
+o tempo dela de ~1,68 s (1 núcleo) para ~0,51 s (12 núcleos). As Etapas 2–4
+permanecem **sequenciais** de propósito: já custam dezenas/centenas de ms, e
+paralelizar 2+3 foi testado sem ganho (contenção de memória).
 
 > Para reproduzir os gráficos: `python3 docs/gerar_graficos.py` (apenas biblioteca
 > padrão do Python). Os tempos são impressos ao final de cada execução do programa.
@@ -181,8 +180,7 @@ de propósito (custa ~6 ms, paralelizar não compensa).
   Arrays*) em vez de um `vector` por manchete eliminou ~1,2 milhão de alocações e
   melhorou a localidade de cache (~14% no total).
 - Calcular o **hash FNV durante a tokenização** e otimizar o *merge* dos dicionários
-  (reserva + reuso de hash) enxugaram a Etapa 1; **paralelizar as Etapas 2 e 3**
-  entre si sobrepõe seus custos.
+  (reserva + reuso de hash) enxugaram a Etapa 1.
 - A **eficiência da similaridade** não veio de "força bruta paralela", e sim de
   **algoritmo**: índice invertido + poda por tamanho + Jaccard sem alocação.
 - A corretude foi validada: o `results/top100_frequentes.txt` é idêntico à versão anterior
