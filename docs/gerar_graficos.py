@@ -59,10 +59,10 @@ def main():
     # Obs.: as Etapas 2 e 3 rodam em PARALELO entre si; o tempo de parede do
     # bloco 2+3 e' ~max(E2, E3) ~= 0,22 s, nao a soma.
     etapas = [
-        ("Etapa 1 - Leitura + Tokenizacao", 0.510),
-        ("Etapa 2 - Frequencias / janelas", 0.060),
-        ("Etapa 3 - Indice invertido", 0.220),
-        ("Etapa 4 - Similaridade (Jaccard)", 0.006),
+        ("Etapa 1 - Leitura + Tokenizacao", 0.418),
+        ("Etapa 2 - Frequencias / janelas", 0.037),
+        ("Etapa 3 - Indice invertido", 0.133),
+        ("Etapa 4 - Similaridade (Jaccard)", 0.003),
     ]
     grafico_etapas = barras_horizontais(
         "Tempo por etapa (1.24M manchetes, 12 nucleos)",
