@@ -80,6 +80,8 @@ Monitoramento-de-Tendencias-em-Manchetes-de-Noticias/
 O fluxo de execução é uma **pipeline de 4 etapas**, cada uma encapsulada em uma
 classe com responsabilidade única:
 
+
+COLOCAR O MERMAID GRAFICO
 ```mermaid
 flowchart TD
     A["input.csv<br/>(1,24M linhas)"] --> B["Etapa 1 — LeitorDados<br/>mmap + N threads<br/>normaliza, tokeniza, gera WordId"]
@@ -229,4 +231,4 @@ make run
 Trabalho desenvolvido para a disciplina de AEDS I (CEFET-MG, Campus Divinópolis).
 
 - **Kairo Henrique Ferreira Martins** — 📧 kairohenrique293@gmail.com
-- _(complete com os demais integrantes da equipe)_
+- _ADICONEM O RESTO AI
