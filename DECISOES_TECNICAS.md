@@ -56,9 +56,10 @@ acoplamento, funções curtas (< 200 linhas) e gerência explícita de memória.
 - **Por quê:** a leitura/tokenização é a etapa dominante (I/O + CPU). Dicionários
   locais por thread evitam *locks* e *race conditions*; o merge é O(palavras + tokens)
   e barato. Mediu-se ~2,6× de aceleração (ver Experimentos no README).
-- **Decisão de escopo:** a Etapa 4 (similaridade) fica **single-thread** (custa
-  ~6 ms; paralelizar não compensa). As Etapas 2 e 3 foram paralelizadas **entre
-  si** (ver §2.11), não internamente.
+- **Decisão de escopo:** as Etapas 2–4 ficam **single-thread** porque, após as
+  otimizações de estrutura de dados, já rodam na casa de dezenas/centenas de
+  milissegundos. Paralelizar Etapas 2+3 foi **testado e descartado** (A/B com
+  50 execuções: contenção de memória, E2/E3 mais lentas, ganho líquido nulo).
 - **Arquivos:** `include/LeitorDados.hpp`, `src/LeitorDados.cpp`.
 
 ### 2.5 Análise de frequência vetorizada
@@ -144,24 +145,17 @@ acoplamento, funções curtas (< 200 linhas) e gerência explícita de memória.
 - **Arquivos:** `include/Dicionario.hpp` (`reservar`, `hashDe`),
   `src/Dicionario.cpp`, `src/LeitorDados.cpp`.
 
-### 2.11 Paralelização das Etapas 2 e 3
-- **O que:** as Etapas 2 (frequências) e 3 (índice invertido) rodam em **duas
-  threads** simultâneas, pois são independentes — ambas apenas **leem** `corpus` e
-  `dicionario`, sem escrever em estado compartilhado. O bloco passa a custar
-  ~`max(Etapa2, Etapa3)` em vez de `Etapa2 + Etapa3`.
-- **Por quê:** a Etapa 3 (~0,22 s) domina o bloco; sobrepor a Etapa 2 (~0,06 s)
-  economiza ~0,05 s de *wall*. Sem locks: a `AnalisadorFrequencia` produz seu
-  próprio `ResultadoAnalise` e a `AnalisadorSimilaridade` constrói seus próprios
-  vetores; não há *data race*.
-- **Detalhe de implementação:** como `AnalisadorSimilaridade` guarda uma
-  referência (`const Dicionario&`) e não é reatribuível, ela é construída **dentro**
-  da thread via `std::unique_ptr` (`make_unique`), e o `main` usa `*analisadorPtr`
-  após o `join`.
-- **Ressalva honesta:** o ganho **líquido no total** é pequeno (~0,02–0,05 s) e
-  varia, porque as duas threads competem por **banda de memória** (ambas varrem os
-  6,3M tokens). Foi mantida por ser barata e não regredir; em medições isoladas o
-  efeito pode sumir sob o ruído do SO.
-- **Arquivos:** `src/main.cpp`.
+### 2.11 Paralelização das Etapas 2 e 3 — **testada e descartada**
+- **O que foi tentado:** rodar Etapa 2 (frequências) e Etapa 3 (índice invertido)
+  em duas threads simultâneas, pois são independentes (só leem `corpus` e
+  `dicionario`).
+- **Por que descartamos:** benchmark A/B com **50 execuções** (código com vs. sem
+  paralelismo): E2 e E3 ficaram **~30–40% mais lentas** individualmente (contenção
+  de banda de memória — ambas varrem 6,3M tokens ao mesmo tempo); bloco 2+3
+  (`max(E2,E3)`) **não melhorou** vs. sequencial; ganho líquido no total **nulo
+  ou negativo**. Código revertido para sequencial — menos complexidade, mesmo
+  desempenho ou melhor.
+- **Arquivos:** `src/main.cpp` (revertido).
 
 ---
 
@@ -175,7 +169,7 @@ acoplamento, funções curtas (< 200 linhas) e gerência explícita de memória.
 | `include/LeitorDados.hpp` / `.cpp` | `mmap` + threads + merge de dicionários locais. |
 | `include/AnalisadorFrequencia.hpp` / `.cpp` | Contagem vetorizada por ID; escrita isolada em `salvarRankings`. |
 | `include/AnalisadorSimilaridade.hpp` / `.cpp` | Stamp Jaccard, poda por tamanho, min-heap Top-K. |
-| `src/main.cpp` | Resolve IDs via `Dicionario`; paraleliza Etapas 2+3 (§2.11). |
+| `src/main.cpp` | Orquestra Etapas 1–4 sequenciais; resolve IDs via `Dicionario`. |
 | `Makefile` | Flags de alta performance + `-pthread`. |
 
 ---
@@ -220,7 +214,7 @@ Legenda de **status:** ✅ implementado · 🧪 testado e descartado · ⏳ pend
 
 | # | Otimização | Esforço | Ganho (medido/estimado) | Complexidade p/ explicar | Status |
 |:-:|------------|:-------:|:------------------------:|:------------------------:|:------:|
-| 1 | **Paralelizar Etapas 2 + 3** (freq ∥ índice invertido) | Baixo | ~0,02–0,05 s no total (limitado por banda de memória) | Média — 2 threads, `unique_ptr`, join antes da Etapa 4 | ✅ implementado |
+| 1 | **Paralelizar Etapas 2 + 3** (freq ∥ índice invertido) | Baixo | **nulo/negativo** (A/B 50 runs: contenção de memória) | Média | 🧪 descartado |
 | 2 | **FNV durante tokenização** (hash no scan, zero recomputo) | Baixo | parte da melhora da Etapa 1 (some o 2º scan de ~6,3M tokens) | Baixa — 1 detalhe no `ProcessadorTexto` | ✅ implementado |
 | 3 | **Otimizar merge** (reserva + reuso de hash) | Médio | reduz redimensionamentos + recomputo de FNV no merge | Média — fase de merge mais inteligente | ✅ implementado |
 | 4 | **Flat storage (SoA)** — `CorpusManchetes` | Médio/alto | **~0,11 s (~14%)** total; Etapa 1 −22%, Etapa 3 −15% | **Alta** — SoA, offset, span, merge remapeado | ✅ implementado |
@@ -249,9 +243,8 @@ Legenda de **status:** ✅ implementado · 🧪 testado e descartado · ⏳ pend
 | SoA (`CorpusManchetes`) | ~14% total | Alta | 2.8 |
 | FNV durante tokenização | parte da Etapa 1 | Baixa | 2.9 |
 | Merge otimizado | parte da Etapa 1 | Média | 2.10 |
-| Paralelizar Etapas 2+3 | ~0,02–0,05 s | Média | 2.11 |
 
-**Tempo total atual:** ~**0,68 s** (média, 15–20 runs) sobre 1,24M manchetes.
+**Tempo total atual:** ~**0,60 s** (mediana, 50 runs) sobre 1,24M manchetes.
 
 ### Como medir ganhos de forma confiável
 
