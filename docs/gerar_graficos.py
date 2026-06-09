@@ -55,28 +55,31 @@ def barras_horizontais(titulo, itens, unidade, maximo, cor):
 
 
 def main():
-    # Media de 5 execucoes (12 nucleos) - tempo por etapa do pipeline.
+    # Mediana de execucoes (12 nucleos) - custo de CPU por etapa do pipeline.
+    # Obs.: as Etapas 2 e 3 rodam em PARALELO entre si; o tempo de parede do
+    # bloco 2+3 e' ~max(E2, E3) ~= 0,22 s, nao a soma.
     etapas = [
-        ("Etapa 1 - Leitura + Tokenizacao", 0.572),
-        ("Etapa 2 - Frequencias / janelas", 0.049),
-        ("Etapa 3 - Indice invertido", 0.211),
+        ("Etapa 1 - Leitura + Tokenizacao", 0.510),
+        ("Etapa 2 - Frequencias / janelas", 0.060),
+        ("Etapa 3 - Indice invertido", 0.220),
         ("Etapa 4 - Similaridade (Jaccard)", 0.006),
     ]
     grafico_etapas = barras_horizontais(
-        "Tempo medio por etapa (1.24M manchetes, 12 nucleos)",
+        "Tempo por etapa (1.24M manchetes, 12 nucleos)",
         etapas, "s", maximo=0.60, cor="#2f80ed",
     )
     (DESTINO / "grafico_etapas.svg").write_text(grafico_etapas, encoding="utf-8")
 
-    # Escalabilidade da etapa dominante (leitura + tokenizacao) por nucleos.
+    # Escalabilidade da etapa dominante (leitura + tokenizacao) por nucleos,
+    # medida com 'taskset' (mediana de 5 execucoes cada).
     threads = [
-        ("1 nucleo", 1.490),
-        ("4 nucleos", 0.780),
-        ("12 nucleos", 0.580),
+        ("1 nucleo", 1.676),
+        ("4 nucleos", 0.847),
+        ("12 nucleos", 0.508),
     ]
     grafico_threads = barras_horizontais(
         "Escalabilidade da Etapa 1 (multithreading + mmap)",
-        threads, "s", maximo=1.60, cor="#27ae60",
+        threads, "s", maximo=1.80, cor="#27ae60",
     )
     (DESTINO / "grafico_threads.svg").write_text(grafico_threads, encoding="utf-8")
 

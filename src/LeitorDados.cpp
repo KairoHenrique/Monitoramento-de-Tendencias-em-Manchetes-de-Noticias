@@ -56,10 +56,7 @@ void LeitorDados::processarBloco(const char* dados, std::size_t inicio,
             tokens.clear();
             ProcessadorTexto::processar(texto, saida.dicionario, tokens);
             if (!tokens.empty()) {
-                Manchete manchete;
-                manchete.id = static_cast<int>(indiceLocal);
-                manchete.tokens.assign(tokens.begin(), tokens.end());
-                saida.manchetes.push_back(std::move(manchete));
+                saida.corpus.adicionar(static_cast<int>(indiceLocal), tokens);
             }
         }
 
@@ -76,26 +73,38 @@ LeitorDados::Resultado LeitorDados::mesclar(std::vector<ParteLocal>& partes) {
     Resultado resultado;
 
     std::size_t totalManchetes = 0;
+    std::size_t totalTokens = 0;
+    std::size_t somaPalavrasLocais = 0;
     for (const auto& parte : partes) {
-        totalManchetes += parte.manchetes.size();
+        totalManchetes += parte.corpus.size();
+        totalTokens += parte.corpus.totalTokens();
+        somaPalavrasLocais += parte.dicionario.tamanho();
     }
-    resultado.manchetes.reserve(totalManchetes);
+    resultado.corpus.reservar(totalManchetes, totalTokens);
+
+    // Pre-aloca o dicionario global pela soma das palavras locais (limite
+    // superior do total de unicas). Evita varios redimensionamentos da hash
+    // table durante o merge (otimizacao #3).
+    resultado.dicionario.reservar(somaPalavrasLocais);
 
     std::uint32_t offsetLinhas = 0;
     for (auto& parte : partes) {
-        std::vector<WordId> remap(parte.dicionario.tamanho());
-        for (WordId idLocal = 0; idLocal < static_cast<WordId>(parte.dicionario.tamanho());
-             ++idLocal) {
+        const std::size_t numLocais = parte.dicionario.tamanho();
+        std::vector<WordId> remap(numLocais);
+        for (WordId idLocal = 0; idLocal < static_cast<WordId>(numLocais); ++idLocal) {
+            // Reaproveita o hash FNV-1a ja calculado no dicionario local,
+            // em vez de recomputa-lo para cada palavra (otimizacao #3).
             remap[idLocal] = resultado.dicionario.obterOuInserir(
-                parte.dicionario.palavra(idLocal));
+                parte.dicionario.palavra(idLocal),
+                parte.dicionario.hashDe(idLocal));
         }
 
-        for (auto& manchete : parte.manchetes) {
-            for (WordId& token : manchete.tokens) {
-                token = remap[token];
-            }
-            manchete.id += static_cast<int>(offsetLinhas);
-            resultado.manchetes.push_back(std::move(manchete));
+        for (std::size_t i = 0; i < parte.corpus.size(); ++i) {
+            const Manchete& manchete = parte.corpus[i];
+            resultado.corpus.adicionarRemapeado(
+                manchete.id + static_cast<int>(offsetLinhas),
+                parte.corpus.tokens(i),
+                remap.data());
         }
 
         offsetLinhas += parte.linhas;
