@@ -72,6 +72,7 @@ Monitoramento-de-Tendencias-em-Manchetes-de-Noticias/
 │   └── AnalisadorSimilaridade.cpp
 ├── data/                         # input.csv (base de manchetes)
 ├── docs/                         # Gráficos do relatório + gerador
+├── results/                      # Rankings gerados (top100_frequentes.txt, top100_emergentes.txt)
 └── misc/                         # Especificação do trabalho (pratica.pdf)
 ```
 
@@ -88,7 +89,7 @@ flowchart TD
     C --> E["Etapa 3 — AnalisadorSimilaridade<br/>constrói índice invertido<br/>(token → manchetes)"]
     D --> F["Etapa 4 — Similaridade da manchete alvo<br/>poda por tamanho + Jaccard (stamp)<br/>min-heap Top-10 + key-words"]
     E --> F
-    D --> G["top100_frequentes.txt<br/>top100_emergentes.txt"]
+    D --> G["results/top100_frequentes.txt<br/>results/top100_emergentes.txt"]
     F --> H["Top-10 similares + key-words<br/>(saída no terminal)"]
 ```
 
@@ -166,8 +167,8 @@ traria risco e consumo de memória sem retorno prático.
   alocações, melhor cache e comparações mais baratas.
 - A **eficiência da similaridade** não veio de "força bruta paralela", e sim de
   **algoritmo**: índice invertido + poda por tamanho + Jaccard sem alocação.
-- A corretude foi validada: o `top100_frequentes.txt` é idêntico à versão anterior
-  e o `top100_emergentes.txt` mantém os mesmos valores (variando apenas a ordem de
+- A corretude foi validada: o `results/top100_frequentes.txt` é idêntico à versão anterior
+  e o `results/top100_emergentes.txt` mantém os mesmos valores (variando apenas a ordem de
   empates, já que `partial_sort` não é estável).
 
 ## ⏱️ Análise Assintótica
@@ -208,8 +209,8 @@ make run
 ```
 
 **Saídas geradas:**
-- `top100_frequentes.txt` — `Rank;Palavra;Frequencia_Global`
-- `top100_emergentes.txt` — `Rank;Palavra;Taxa_Crescimento;Frequencia_Global`
+- `results/top100_frequentes.txt` — `Rank;Palavra;Frequencia_Global`
+- `results/top100_emergentes.txt` — `Rank;Palavra;Taxa_Crescimento;Frequencia_Global`
 - Top-10 similares + *key-words* + resumo de tempos no terminal.
 
 ## 💻 Ambiente de teste
@@ -228,5 +229,33 @@ make run
 
 Trabalho desenvolvido para a disciplina de AEDS I (CEFET-MG, Campus Divinópolis).
 
-- **Kairo Henrique Ferreira Martins** — 📧 kairohenrique293@gmail.com
-- _ADICONEM O RESTO AI
+<div align="center" style="display: flex; justify-content: space-around; flex-wrap: wrap; gap: 30px;">
+  <div align="center">
+    <a href="https://github.com/KairoHenrique">
+      <img src="https://github.com/KairoHenrique.png" width="100" height="100" style="border-radius: 50%;">
+    </a>
+    <br>
+    <a href="https://github.com/KairoHenrique"><b>Kairo Henrique<br>Ferreira Martins</b></a>
+    <br>
+    <a href="https://github.com/KairoHenrique">github.com/KairoHenrique</a>
+  </div>
+  <div align="center">
+    <a href="https://github.com/1g0rX">
+      <img src="https://github.com/1g0rX.png" width="100" height="100" style="border-radius: 50%;">
+    </a>
+    <br>
+    <a href="https://github.com/1g0rX"><b>Igor Moreira Lopes</b></a>
+    <br>
+    <a href="https://github.com/1g0rX">github.com/1g0rX</a>
+  </div>
+  <div align="center">
+    <a href="https://github.com/HeitorHenriqueZ">
+      <img src="https://github.com/HeitorHenriqueZ.png" width="100" height="100" style="border-radius: 50%;">
+    </a>
+    <br>
+    <a href="https://github.com/HeitorHenriqueZ"><b>Heitor Henrique Zonho</b></a>
+    <br>
+    <a href="https://github.com/HeitorHenriqueZ">github.com/HeitorHenriqueZ</a>
+  </div>
+</div>
+
