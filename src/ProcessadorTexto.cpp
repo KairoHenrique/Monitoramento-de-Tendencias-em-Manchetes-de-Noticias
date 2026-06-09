@@ -64,6 +64,10 @@ void ProcessadorTexto::processar(std::string_view texto, Dicionario& dicionario,
         }
 
         buffer.clear();
+        // Calcula o hash FNV-1a JUNTO com a normalizacao, byte a byte.
+        // Assim o dicionario nao precisa varrer a palavra de novo so para
+        // hashear (otimizacao #2): o custo do hash some no scan do token.
+        std::uint64_t hash = fnv::OFFSET_BASIS;
         while (i < tamanho) {
             const unsigned char mapeado = tabelaLookup[static_cast<unsigned char>(dados[i])];
             if (mapeado == ' ') {
@@ -74,12 +78,13 @@ void ProcessadorTexto::processar(std::string_view texto, Dicionario& dicionario,
                 continue;
             }
             buffer.push_back(static_cast<char>(mapeado));
+            hash = fnv::fold(hash, mapeado);
             ++i;
         }
 
         // Restricao de comprimento: descarta tokens com <= 3 caracteres.
         if (buffer.size() > 3) {
-            saida.push_back(dicionario.obterOuInserir(buffer));
+            saida.push_back(dicionario.obterOuInserir(buffer, hash));
         }
     }
 }
