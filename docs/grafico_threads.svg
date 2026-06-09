@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="760" height="268" viewBox="0 0 760 268" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<rect width="760" height="268" fill="#ffffff"/>
+<text x="24" y="34" font-size="20" font-weight="700" fill="#1f2933">Escalabilidade da Etapa 1 (multithreading + mmap)</text>
+<rect x="250" y="64" width="391.1" height="38" rx="6" fill="#27ae60"/>
+<text x="238" y="88.0" font-size="15" text-anchor="end" fill="#1f2933">1 nucleo</text>
+<text x="649.1" y="88.0" font-size="15" font-weight="600" fill="#52606d">1.490 s</text>
+<rect x="250" y="122" width="204.8" height="38" rx="6" fill="#27ae60"/>
+<text x="238" y="146.0" font-size="15" text-anchor="end" fill="#1f2933">4 nucleos</text>
+<text x="462.8" y="146.0" font-size="15" font-weight="600" fill="#52606d">0.780 s</text>
+<rect x="250" y="180" width="152.2" height="38" rx="6" fill="#27ae60"/>
+<text x="238" y="204.0" font-size="15" text-anchor="end" fill="#1f2933">12 nucleos</text>
+<text x="410.2" y="204.0" font-size="15" font-weight="600" fill="#52606d">0.580 s</text>
+</svg>
