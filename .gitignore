@@ -7,6 +7,10 @@ monitor
 *.txt
 *.dat
 
+# Apenas README.md é versionado; demais .md ficam locais
+*.md
+!README.md
+
 # Exceção (opcional): se quiser manter o dummy.csv rastreado, descomente a linha abaixo
 # !data/dummy.csv
 
