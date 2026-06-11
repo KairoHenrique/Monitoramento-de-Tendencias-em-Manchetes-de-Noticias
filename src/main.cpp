@@ -1,23 +1,32 @@
 #include "AnalisadorFrequencia.hpp"
 #include "AnalisadorSimilaridade.hpp"
+#include "LeitorConsultas.hpp"
 #include "LeitorDados.hpp"
 #include <algorithm>
 #include <chrono>
 #include <iostream>
 
-// Indice (posicao no vetor) da manchete alvo para analise de similaridade
-const int INDICE_ALVO = 201;
-
 int main(int argc, char *argv[]) {
-  std::string caminhoArquivo = "data/input.csv";
+  std::string caminhoCorpus = "data/input.csv";
+  std::string caminhoConsultas = "data/input.dat";
+  std::string caminhoSaida = "results/output.dat";
+
   if (argc > 1) {
-    caminhoArquivo = argv[1];
+    caminhoCorpus = argv[1];
+  }
+  if (argc > 2) {
+    caminhoConsultas = argv[2];
+  }
+  if (argc > 3) {
+    caminhoSaida = argv[3];
   }
 
   std::cout << "============================================" << std::endl;
   std::cout << " Monitoramento de Tendencias em Manchetes" << std::endl;
   std::cout << "============================================" << std::endl;
-  std::cout << "Arquivo: " << caminhoArquivo << std::endl;
+  std::cout << "Corpus:    " << caminhoCorpus << std::endl;
+  std::cout << "Consultas: " << caminhoConsultas << std::endl;
+  std::cout << "Saida:     " << caminhoSaida << std::endl;
   std::cout << std::endl;
 
   auto inicioTotal = std::chrono::high_resolution_clock::now();
@@ -29,9 +38,9 @@ int main(int argc, char *argv[]) {
 
   auto inicioEtapa1 = std::chrono::high_resolution_clock::now();
 
-  LeitorDados::Resultado leitura = LeitorDados::lerManchetes(caminhoArquivo);
+  LeitorDados::Resultado leitura = LeitorDados::lerManchetes(caminhoCorpus);
   CorpusManchetes &corpus = leitura.corpus;
-  const Dicionario &dicionario = leitura.dicionario;
+  Dicionario &dicionario = leitura.dicionario;
 
   auto fimEtapa1 = std::chrono::high_resolution_clock::now();
   std::chrono::duration<double> duracaoEtapa1 = fimEtapa1 - inicioEtapa1;
@@ -115,13 +124,26 @@ int main(int argc, char *argv[]) {
             << std::endl;
 
   // ==========================================
-  // ETAPA 4: Analise de similaridade
+  // ETAPA 4: Analise de similaridade via input.dat
   // ==========================================
   std::cout << "[4/4] Analise de similaridade textual..." << std::endl;
 
   auto inicioEtapa4 = std::chrono::high_resolution_clock::now();
 
-  analisador.analisar(corpus, resultado.topEmergentes, INDICE_ALVO);
+  const std::vector<std::string> consultas =
+      LeitorConsultas::ler(caminhoConsultas);
+  if (consultas.empty()) {
+    std::cerr << "Nenhuma manchete de consulta encontrada em: "
+              << caminhoConsultas << std::endl;
+    return 1;
+  }
+
+  std::cout << "  Consultas carregadas: " << consultas.size() << std::endl;
+
+  const std::vector<AnalisadorSimilaridade::ResultadoConsulta> resultados =
+      analisador.analisarConsultas(corpus, dicionario, consultas);
+  AnalisadorSimilaridade::salvarOutputDat(caminhoSaida, corpus, dicionario,
+                                          resultados);
 
   auto fimEtapa4 = std::chrono::high_resolution_clock::now();
   std::chrono::duration<double> duracaoEtapa4 = fimEtapa4 - inicioEtapa4;
