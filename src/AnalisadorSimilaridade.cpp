@@ -1,12 +1,15 @@
 #include "AnalisadorSimilaridade.hpp"
+#include "ProcessadorTexto.hpp"
 #include <algorithm>
+#include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <queue>
-#include <unordered_set>
 
 namespace {
 constexpr double LIMIAR_SIMILARIDADE = 0.7;
 constexpr std::size_t TOP_K = 10;
+constexpr const char* SEPARADOR_SAIDA = "============";
 } // namespace
 
 AnalisadorSimilaridade::AnalisadorSimilaridade(const CorpusManchetes& corpus,
@@ -15,11 +18,6 @@ AnalisadorSimilaridade::AnalisadorSimilaridade(const CorpusManchetes& corpus,
     construirIndice(corpus);
 }
 
-// ==========================================
-// Constroi o indice invertido (token -> manchetes) e, na mesma passada,
-// memoriza o numero de tokens unicos de cada manchete (poda por tamanho).
-// O array de stamps evita criar um set por manchete para deduplicar tokens.
-// ==========================================
 void AnalisadorSimilaridade::construirIndice(const CorpusManchetes& corpus) {
     const std::size_t totalPalavras = dicionario_.tamanho();
     indiceInvertido_.assign(totalPalavras, {});
@@ -42,60 +40,35 @@ void AnalisadorSimilaridade::construirIndice(const CorpusManchetes& corpus) {
     stampAtual_ = stamp;
 }
 
-// ==========================================
-// Analise principal de similaridade para a manchete alvo.
-// ==========================================
-void AnalisadorSimilaridade::analisar(
-    const CorpusManchetes& corpus,
-    const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes,
-    int indiceAlvo) {
-    std::cout << "\n============================================" << std::endl;
-    std::cout << " Analise de Similaridade (Indice de Jaccard)" << std::endl;
-    std::cout << "============================================" << std::endl;
-    std::cout << "Indice alvo: " << indiceAlvo << std::endl;
-
-    if (indiceAlvo < 0 || indiceAlvo >= static_cast<int>(corpus.size())) {
-        std::cerr << "Indice invalido!" << std::endl;
-        return;
-    }
-
-    const Manchete& alvo = corpus[static_cast<std::size_t>(indiceAlvo)];
-    const CorpusManchetes::Span tokensAlvoSpan = corpus.tokens(static_cast<std::size_t>(indiceAlvo));
-    std::cout << "\nManchete alvo (ID " << alvo.id << "): ";
-    for (const WordId token : tokensAlvoSpan) {
-        std::cout << "[" << dicionario_.palavra(token) << "] ";
-    }
-    std::cout << std::endl;
-
+std::vector<AnalisadorSimilaridade::MancheteSimilar>
+AnalisadorSimilaridade::buscarSimilares(const CorpusManchetes& corpus,
+                                        const std::vector<WordId>& tokensBrutos) {
     ++stampAtual_;
     const std::uint32_t stampAlvo = stampAtual_;
     std::vector<WordId> tokensAlvo;
-    tokensAlvo.reserve(tokensAlvoSpan.size());
-    for (const WordId token : tokensAlvoSpan) {
+    tokensAlvo.reserve(tokensBrutos.size());
+    for (const WordId token : tokensBrutos) {
         if (stamps_[token] != stampAlvo) {
             stamps_[token] = stampAlvo;
             tokensAlvo.push_back(token);
         }
     }
+
     const std::size_t tamanhoAlvo = tokensAlvo.size();
     if (tamanhoAlvo == 0) {
-        std::cout << "\nManchete alvo nao possui tokens validos." << std::endl;
-        return;
+        return {};
     }
 
-    // Poda por tamanho: candidatas fora desta faixa nao podem atingir o limiar.
     const std::size_t tamanhoMin = (tamanhoAlvo * 7 + 9) / 10;
     const std::size_t tamanhoMax = (tamanhoAlvo * 10) / 7;
 
-    // Contagem de interseccao por candidata, com lista de "tocados" para
-    // varrer apenas os indices realmente visitados.
     std::vector<int> intersecao(corpus.size(), 0);
     std::vector<int> candidatos;
     for (const WordId token : tokensAlvo) {
+        if (token >= indiceInvertido_.size()) {
+            continue;
+        }
         for (const int idx : indiceInvertido_[token]) {
-            if (idx == indiceAlvo) {
-                continue;
-            }
             if (intersecao[idx] == 0) {
                 candidatos.push_back(idx);
             }
@@ -103,7 +76,6 @@ void AnalisadorSimilaridade::analisar(
         }
     }
 
-    // Min-heap de tamanho fixo K para manter as TOP_K maiores similaridades.
     using Par = std::pair<double, int>;
     std::priority_queue<Par, std::vector<Par>, std::greater<Par>> heap;
 
@@ -116,7 +88,16 @@ void AnalisadorSimilaridade::analisar(
         const int comum = intersecao[idx];
         const int uniao = static_cast<int>(tamanhoAlvo) +
                           static_cast<int>(tamanhoCandidata) - comum;
+        if (uniao <= 0) {
+            continue;
+        }
+
         const double jaccard = static_cast<double>(comum) / uniao;
+
+        // Exclui a propria manchete (match perfeito com a consulta).
+        if (jaccard >= 1.0) {
+            continue;
+        }
 
         if (jaccard >= LIMIAR_SIMILARIDADE) {
             if (heap.size() < TOP_K) {
@@ -128,74 +109,88 @@ void AnalisadorSimilaridade::analisar(
         }
     }
 
-    std::vector<Par> similares;
+    std::vector<MancheteSimilar> similares;
     similares.reserve(heap.size());
     while (!heap.empty()) {
-        similares.push_back(heap.top());
+        const Par par = heap.top();
         heap.pop();
+        MancheteSimilar item;
+        item.indice = par.second;
+        item.id = corpus[static_cast<std::size_t>(par.second)].id;
+        item.jaccard = par.first;
+        similares.push_back(item);
     }
-    std::sort(similares.begin(), similares.end(),
-              [](const Par& a, const Par& b) { return a.first > b.first; });
 
-    imprimirSimilares(corpus, similares);
-    imprimirKeyWords(corpus, palavrasEmergentes, similares);
+    std::sort(similares.begin(), similares.end(),
+              [](const MancheteSimilar& a, const MancheteSimilar& b) {
+                  return a.jaccard > b.jaccard;
+              });
+    return similares;
 }
 
-// ==========================================
-// Impressao das manchetes mais similares
-// ==========================================
-void AnalisadorSimilaridade::imprimirSimilares(
+std::vector<AnalisadorSimilaridade::ResultadoConsulta>
+AnalisadorSimilaridade::analisarConsultas(const CorpusManchetes& corpus,
+                                          Dicionario& dicionario,
+                                          const std::vector<std::string>& consultas) {
+    std::vector<ResultadoConsulta> resultados;
+    resultados.reserve(consultas.size());
+
+    for (const std::string& consulta : consultas) {
+        ResultadoConsulta resultado;
+        resultado.textoOriginal = consulta;
+
+        std::vector<WordId> tokens;
+        ProcessadorTexto::processar(consulta, dicionario, tokens);
+        resultado.similares = buscarSimilares(corpus, tokens);
+        resultados.push_back(std::move(resultado));
+    }
+
+    return resultados;
+}
+
+std::string AnalisadorSimilaridade::reconstruirTexto(const CorpusManchetes& corpus,
+                                                     const Dicionario& dicionario,
+                                                     int indice) {
+    std::string texto;
+    for (const WordId token : corpus.tokens(static_cast<std::size_t>(indice))) {
+        if (!texto.empty()) {
+            texto.push_back(' ');
+        }
+        texto += dicionario.palavra(token);
+    }
+    return texto;
+}
+
+void AnalisadorSimilaridade::salvarOutputDat(
+    const std::string& caminhoSaida,
     const CorpusManchetes& corpus,
-    const std::vector<std::pair<double, int>>& similares) {
-    std::cout << "\n--- Top " << similares.size()
-              << " manchetes mais similares (>= 70%) ---" << std::endl;
-    if (similares.empty()) {
-        std::cout << "  Nenhuma manchete atingiu 70% de similaridade." << std::endl;
+    const Dicionario& dicionario,
+    const std::vector<ResultadoConsulta>& resultados) {
+    std::ofstream saida(caminhoSaida);
+    if (!saida.is_open()) {
+        std::cerr << "Erro ao criar arquivo de saida: " << caminhoSaida << std::endl;
         return;
     }
-    for (std::size_t i = 0; i < similares.size(); ++i) {
-        const int idx = similares[i].second;
-        std::cout << "  " << (i + 1) << ". ID " << corpus[static_cast<std::size_t>(idx)].id
-                  << " - Similaridade: " << (similares[i].first * 100) << "%" << std::endl;
-        std::cout << "     Manchete: ";
-        for (const WordId token : corpus.tokens(static_cast<std::size_t>(idx))) {
-            std::cout << "[" << dicionario_.palavra(token) << "] ";
-        }
-        std::cout << std::endl;
-    }
-}
 
-// ==========================================
-// Cruza tokens das manchetes similares com as palavras emergentes
-// ==========================================
-void AnalisadorSimilaridade::imprimirKeyWords(
-    const CorpusManchetes& corpus,
-    const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes,
-    const std::vector<std::pair<double, int>>& similares) {
-    std::unordered_set<WordId> conjuntoEmergentes;
-    conjuntoEmergentes.reserve(palavrasEmergentes.size() * 2);
-    for (const auto& palavra : palavrasEmergentes) {
-        conjuntoEmergentes.insert(palavra.id);
-    }
+    saida << std::fixed << std::setprecision(2);
 
-    std::unordered_set<WordId> vistos;
-    std::vector<std::string> keyWords;
-    for (const auto& similar : similares) {
-        for (const WordId token : corpus.tokens(static_cast<std::size_t>(similar.second))) {
-            if (conjuntoEmergentes.count(token) && vistos.insert(token).second) {
-                keyWords.push_back(dicionario_.palavra(token));
+    for (std::size_t i = 0; i < resultados.size(); ++i) {
+        const ResultadoConsulta& resultado = resultados[i];
+        saida << resultado.textoOriginal << '\n';
+
+        if (resultado.similares.empty()) {
+            saida << "Nenhuma manchete atingiu 70% de similaridade.\n";
+        } else {
+            for (const MancheteSimilar& similar : resultado.similares) {
+                saida << similar.id << ';' << (similar.jaccard * 100.0) << '%' << ';'
+                      << reconstruirTexto(corpus, dicionario, similar.indice) << '\n';
             }
         }
-    }
-    std::sort(keyWords.begin(), keyWords.end());
 
-    std::cout << "\n--- Key-words (palavras emergentes no contexto) ---" << std::endl;
-    if (keyWords.empty()) {
-        std::cout << "  Nenhuma palavra emergente encontrada neste subconjunto." << std::endl;
-    } else {
-        for (std::size_t i = 0; i < keyWords.size(); ++i) {
-            std::cout << "  " << (i + 1) << ". " << keyWords[i] << std::endl;
+        if (i + 1 < resultados.size()) {
+            saida << SEPARADOR_SAIDA << '\n';
         }
     }
-    std::cout << "============================================" << std::endl;
+
+    std::cout << "Arquivo '" << caminhoSaida << "' gerado com sucesso!" << std::endl;
 }
