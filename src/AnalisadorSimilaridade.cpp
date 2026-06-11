@@ -64,6 +64,20 @@ AnalisadorSimilaridade::buscarSimilares(const CorpusManchetes& corpus,
     const std::size_t tamanhoMin = (tamanhoAlvo * 7 + 9) / 10;
     const std::size_t tamanhoMax = (tamanhoAlvo * 10) / 7;
 
+    std::string textoAlvo;
+    if (indiceExcluir >= 0) {
+        textoAlvo = reconstruirTexto(corpus, dicionario_, indiceExcluir);
+    } else {
+        for (const WordId token : tokensAlvo) {
+            if (!textoAlvo.empty()) {
+                textoAlvo.push_back(' ');
+            }
+            textoAlvo += dicionario_.palavra(token);
+        }
+    }
+    std::unordered_map<std::string, std::pair<double, int>> melhorPorTexto;
+    melhorPorTexto.reserve(256);
+
     std::vector<int> intersecao(corpus.size(), 0);
     std::vector<int> candidatos;
     for (const WordId token : tokensAlvo) {
@@ -81,9 +95,6 @@ AnalisadorSimilaridade::buscarSimilares(const CorpusManchetes& corpus,
         }
     }
 
-    using Par = std::pair<double, int>;
-    std::priority_queue<Par, std::vector<Par>, std::greater<Par>> heap;
-
     for (const int idx : candidatos) {
         const std::size_t tamanhoCandidata = static_cast<std::size_t>(tamanhoUnico_[idx]);
         if (tamanhoCandidata < tamanhoMin || tamanhoCandidata > tamanhoMax) {
@@ -99,13 +110,38 @@ AnalisadorSimilaridade::buscarSimilares(const CorpusManchetes& corpus,
 
         const double jaccard = static_cast<double>(comum) / uniao;
 
-        if (jaccard >= LIMIAR_SIMILARIDADE) {
-            if (heap.size() < TOP_K) {
-                heap.emplace(jaccard, idx);
-            } else if (jaccard > heap.top().first) {
-                heap.pop();
-                heap.emplace(jaccard, idx);
-            }
+        // Mesmo conjunto de tokens unicos (copia exata da manchete no corpus).
+        if (comum == static_cast<int>(tamanhoAlvo) &&
+            comum == static_cast<int>(tamanhoCandidata)) {
+            continue;
+        }
+
+        if (jaccard < LIMIAR_SIMILARIDADE) {
+            continue;
+        }
+
+        const std::string textoCandidata =
+            reconstruirTexto(corpus, dicionario_, idx);
+        if (textoCandidata == textoAlvo) {
+            continue;
+        }
+
+        const auto it = melhorPorTexto.find(textoCandidata);
+        if (it != melhorPorTexto.end() && jaccard <= it->second.first) {
+            continue;
+        }
+        melhorPorTexto[textoCandidata] = {jaccard, idx};
+    }
+
+    using Par = std::pair<double, int>;
+    std::priority_queue<Par, std::vector<Par>, std::greater<Par>> heap;
+    for (const auto& entrada : melhorPorTexto) {
+        const Par par = entrada.second;
+        if (heap.size() < TOP_K) {
+            heap.push(par);
+        } else if (par.first > heap.top().first) {
+            heap.pop();
+            heap.push(par);
         }
     }
 
@@ -128,6 +164,26 @@ AnalisadorSimilaridade::buscarSimilares(const CorpusManchetes& corpus,
     return similares;
 }
 
+std::unordered_map<int, int> AnalisadorSimilaridade::construirMapaIdParaPosicao(
+    const CorpusManchetes& corpus) {
+    std::unordered_map<int, int> mapa;
+    mapa.reserve(corpus.size() * 2);
+    for (int pos = 0; pos < static_cast<int>(corpus.size()); ++pos) {
+        mapa[corpus[static_cast<std::size_t>(pos)].id] = pos;
+    }
+    return mapa;
+}
+
+int AnalisadorSimilaridade::resolverPosicaoPorId(
+    const std::unordered_map<int, int>& mapaIdParaPosicao,
+    const int idManchete) {
+    const auto it = mapaIdParaPosicao.find(idManchete);
+    if (it == mapaIdParaPosicao.end()) {
+        return -1;
+    }
+    return it->second;
+}
+
 std::vector<AnalisadorSimilaridade::ResultadoConsulta>
 AnalisadorSimilaridade::analisarPorIndices(
     const CorpusManchetes& corpus,
@@ -137,25 +193,29 @@ AnalisadorSimilaridade::analisarPorIndices(
     std::vector<ResultadoConsulta> resultados;
     resultados.reserve(indicesAlvo.size());
 
-    for (const int indiceAlvo : indicesAlvo) {
-        ResultadoConsulta resultado;
-        resultado.indiceAlvo = indiceAlvo;
+    const std::unordered_map<int, int> mapaIdParaPosicao =
+        construirMapaIdParaPosicao(corpus);
 
-        if (indiceAlvo < 0 || indiceAlvo >= static_cast<int>(corpus.size())) {
-            resultado.textoOriginal = "INDICE INVALIDO";
+    for (const int idAlvo : indicesAlvo) {
+        ResultadoConsulta resultado;
+        resultado.indiceAlvo = idAlvo;
+
+        const int posicaoAlvo = resolverPosicaoPorId(mapaIdParaPosicao, idAlvo);
+        if (posicaoAlvo < 0) {
+            resultado.textoOriginal = "ID INVALIDO";
             resultados.push_back(std::move(resultado));
             continue;
         }
 
         resultado.textoOriginal =
-            reconstruirTexto(corpus, dicionario, indiceAlvo);
+            reconstruirTexto(corpus, dicionario, posicaoAlvo);
 
         std::vector<WordId> tokens;
         const CorpusManchetes::Span span =
-            corpus.tokens(static_cast<std::size_t>(indiceAlvo));
+            corpus.tokens(static_cast<std::size_t>(posicaoAlvo));
         tokens.assign(span.begin(), span.end());
 
-        resultado.similares = buscarSimilares(corpus, tokens, indiceAlvo);
+        resultado.similares = buscarSimilares(corpus, tokens, posicaoAlvo);
         resultado.keyWords =
             extrairKeyWords(corpus, dicionario, palavrasEmergentes, resultado.similares);
         resultados.push_back(std::move(resultado));
@@ -225,9 +285,18 @@ void AnalisadorSimilaridade::salvarOutputDat(
         if (resultado.similares.empty()) {
             saida << "Nenhuma manchete atingiu 70% de similaridade.\n";
         } else {
+            std::unordered_set<std::string> textosEscritos;
+            textosEscritos.reserve(resultado.similares.size() + 1);
+            textosEscritos.insert(resultado.textoOriginal);
+
             for (const MancheteSimilar& similar : resultado.similares) {
+                const std::string textoSimilar =
+                    reconstruirTexto(corpus, dicionario, similar.indice);
+                if (!textosEscritos.insert(textoSimilar).second) {
+                    continue;
+                }
                 saida << similar.id << ';' << (similar.jaccard * 100.0) << '%' << ';'
-                      << reconstruirTexto(corpus, dicionario, similar.indice) << '\n';
+                      << textoSimilar << '\n';
             }
         }
 
