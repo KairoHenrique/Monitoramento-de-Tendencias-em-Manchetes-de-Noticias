@@ -5,6 +5,7 @@ monitor
 # Ignorar arquivos de dados e textos grandes
 *.csv
 *.txt
+*.dat
 
 # Exceção (opcional): se quiser manter o dummy.csv rastreado, descomente a linha abaixo
 # !data/dummy.csv

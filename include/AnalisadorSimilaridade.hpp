@@ -5,26 +5,43 @@
 #include "Dicionario.hpp"
 #include "Manchete.hpp"
 #include <cstdint>
+#include <string>
+#include <utility>
 #include <vector>
 
 class AnalisadorSimilaridade {
 public:
+    struct MancheteSimilar {
+        int indice = -1;
+        int id = -1;
+        double jaccard = 0.0;
+    };
+
+    struct ResultadoConsulta {
+        std::string textoOriginal;
+        std::vector<MancheteSimilar> similares;
+    };
+
     AnalisadorSimilaridade(const CorpusManchetes& corpus, const Dicionario& dicionario);
 
-    void analisar(const CorpusManchetes& corpus,
-                  const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes,
-                  int indiceAlvo);
+    std::vector<MancheteSimilar> buscarSimilares(const CorpusManchetes& corpus,
+                                                 const std::vector<WordId>& tokensBrutos);
+
+    std::vector<ResultadoConsulta> analisarConsultas(const CorpusManchetes& corpus,
+                                                     Dicionario& dicionario,
+                                                     const std::vector<std::string>& consultas);
+
+    static void salvarOutputDat(const std::string& caminhoSaida,
+                                const CorpusManchetes& corpus,
+                                const Dicionario& dicionario,
+                                const std::vector<ResultadoConsulta>& resultados);
 
 private:
     void construirIndice(const CorpusManchetes& corpus);
 
-    void imprimirSimilares(const CorpusManchetes& corpus,
-                           const std::vector<std::pair<double, int>>& similares);
-
-    void imprimirKeyWords(
-        const CorpusManchetes& corpus,
-        const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes,
-        const std::vector<std::pair<double, int>>& similares);
+    static std::string reconstruirTexto(const CorpusManchetes& corpus,
+                                        const Dicionario& dicionario,
+                                        int indice);
 
     const Dicionario& dicionario_;
 
