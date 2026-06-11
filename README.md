@@ -60,9 +60,7 @@ mantendo o maior Jaccard de cada uma.
 ```
 Monitoramento-de-Tendencias-em-Manchetes-de-Noticias/
 ├── Makefile                      # Automação da compilação (flags de performance)
-├── README.md                     # Este arquivo
-├── DECISOES_TECNICAS.md          # Modificações, decisões e justificativas
-├── GUIA_ESTUDO_CODIGO.md         # Guia de estudo (conceitos + código + FAQ)
+├── README.md                     # Este arquivo (único .md versionado)
 ├── include/                      # Cabeçalhos (.hpp)
 │   ├── Manchete.hpp              # Manchete (id/offset/tamanho) + CorpusManchetes (SoA) + WordId
 │   ├── Dicionario.hpp            # Hash table customizada (palavra <-> ID) + helpers FNV
@@ -124,10 +122,9 @@ flowchart TD
    Jaccard de cada texto) e mantém as 10 melhores em um **min-heap**; cruza com as
    emergentes (*key-words*) e grava tudo em `results/output.dat`.
 
-> 📌 Os detalhes de cada decisão de projeto e otimização estão em
-> **[`DECISOES_TECNICAS.md`](DECISOES_TECNICAS.md)**. O guia de estudo completo
-> (incluindo a explicação dos três tipos de duplicata) está em
-> **[`GUIA_ESTUDO_CODIGO.md`](GUIA_ESTUDO_CODIGO.md)**.
+> 📌 Decisões técnicas, justificativas de otimização e notas de estudo ficam em
+> documentos Markdown **locais** (não versionados — apenas este README sobe ao
+> repositório).
 
 ## 🧪 Experimentos e Resultados
 
