@@ -1,7 +1,7 @@
 #include "AnalisadorFrequencia.hpp"
 #include "AnalisadorSimilaridade.hpp"
-#include "LeitorConsultas.hpp"
 #include "LeitorDados.hpp"
+#include "LeitorIndices.hpp"
 #include <algorithm>
 #include <chrono>
 #include <iostream>
@@ -23,9 +23,10 @@ int main(int argc, char *argv[]) {
 
   std::cout << "============================================" << std::endl;
   std::cout << " Monitoramento de Tendencias em Manchetes" << std::endl;
+  std::cout << " (leitura por indice - conforme PDF)" << std::endl;
   std::cout << "============================================" << std::endl;
   std::cout << "Corpus:    " << caminhoCorpus << std::endl;
-  std::cout << "Consultas: " << caminhoConsultas << std::endl;
+  std::cout << "Indices:   " << caminhoConsultas << std::endl;
   std::cout << "Saida:     " << caminhoSaida << std::endl;
   std::cout << std::endl;
 
@@ -124,25 +125,24 @@ int main(int argc, char *argv[]) {
             << std::endl;
 
   // ==========================================
-  // ETAPA 4: Analise de similaridade via input.dat
+  // ETAPA 4: Analise de similaridade por indice
   // ==========================================
-  std::cout << "[4/4] Analise de similaridade textual..." << std::endl;
+  std::cout << "[4/4] Analise de similaridade por indice..." << std::endl;
 
   auto inicioEtapa4 = std::chrono::high_resolution_clock::now();
 
-  const std::vector<std::string> consultas =
-      LeitorConsultas::ler(caminhoConsultas);
-  if (consultas.empty()) {
-    std::cerr << "Nenhuma manchete de consulta encontrada em: "
+  const std::vector<int> indicesAlvo = LeitorIndices::ler(caminhoConsultas);
+  if (indicesAlvo.empty()) {
+    std::cerr << "Nenhum indice de consulta encontrado em: "
               << caminhoConsultas << std::endl;
     return 1;
   }
 
-  std::cout << "  Consultas carregadas: " << consultas.size() << std::endl;
+  std::cout << "  Indices carregados: " << indicesAlvo.size() << std::endl;
 
   const std::vector<AnalisadorSimilaridade::ResultadoConsulta> resultados =
-      analisador.analisarConsultas(corpus, dicionario, consultas,
-                                   resultado.topEmergentes);
+      analisador.analisarPorIndices(corpus, dicionario, indicesAlvo,
+                                    resultado.topEmergentes);
   AnalisadorSimilaridade::salvarOutputDat(caminhoSaida, corpus, dicionario,
                                           resultados);
 

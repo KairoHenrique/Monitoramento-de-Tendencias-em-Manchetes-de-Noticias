@@ -1,5 +1,4 @@
 #include "AnalisadorSimilaridade.hpp"
-#include "ProcessadorTexto.hpp"
 #include <algorithm>
 #include <fstream>
 #include <iomanip>
@@ -44,7 +43,8 @@ void AnalisadorSimilaridade::construirIndice(const CorpusManchetes& corpus) {
 
 std::vector<AnalisadorSimilaridade::MancheteSimilar>
 AnalisadorSimilaridade::buscarSimilares(const CorpusManchetes& corpus,
-                                        const std::vector<WordId>& tokensBrutos) {
+                                        const std::vector<WordId>& tokensBrutos,
+                                        const int indiceExcluir) {
     ++stampAtual_;
     const std::uint32_t stampAlvo = stampAtual_;
     std::vector<WordId> tokensAlvo;
@@ -71,6 +71,9 @@ AnalisadorSimilaridade::buscarSimilares(const CorpusManchetes& corpus,
             continue;
         }
         for (const int idx : indiceInvertido_[token]) {
+            if (idx == indiceExcluir) {
+                continue;
+            }
             if (intersecao[idx] == 0) {
                 candidatos.push_back(idx);
             }
@@ -95,11 +98,6 @@ AnalisadorSimilaridade::buscarSimilares(const CorpusManchetes& corpus,
         }
 
         const double jaccard = static_cast<double>(comum) / uniao;
-
-        // Exclui a propria manchete (match perfeito com a consulta).
-        if (jaccard >= 1.0) {
-            continue;
-        }
 
         if (jaccard >= LIMIAR_SIMILARIDADE) {
             if (heap.size() < TOP_K) {
@@ -131,21 +129,33 @@ AnalisadorSimilaridade::buscarSimilares(const CorpusManchetes& corpus,
 }
 
 std::vector<AnalisadorSimilaridade::ResultadoConsulta>
-AnalisadorSimilaridade::analisarConsultas(
+AnalisadorSimilaridade::analisarPorIndices(
     const CorpusManchetes& corpus,
-    Dicionario& dicionario,
-    const std::vector<std::string>& consultas,
+    const Dicionario& dicionario,
+    const std::vector<int>& indicesAlvo,
     const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes) {
     std::vector<ResultadoConsulta> resultados;
-    resultados.reserve(consultas.size());
+    resultados.reserve(indicesAlvo.size());
 
-    for (const std::string& consulta : consultas) {
+    for (const int indiceAlvo : indicesAlvo) {
         ResultadoConsulta resultado;
-        resultado.textoOriginal = consulta;
+        resultado.indiceAlvo = indiceAlvo;
+
+        if (indiceAlvo < 0 || indiceAlvo >= static_cast<int>(corpus.size())) {
+            resultado.textoOriginal = "INDICE INVALIDO";
+            resultados.push_back(std::move(resultado));
+            continue;
+        }
+
+        resultado.textoOriginal =
+            reconstruirTexto(corpus, dicionario, indiceAlvo);
 
         std::vector<WordId> tokens;
-        ProcessadorTexto::processar(consulta, dicionario, tokens);
-        resultado.similares = buscarSimilares(corpus, tokens);
+        const CorpusManchetes::Span span =
+            corpus.tokens(static_cast<std::size_t>(indiceAlvo));
+        tokens.assign(span.begin(), span.end());
+
+        resultado.similares = buscarSimilares(corpus, tokens, indiceAlvo);
         resultado.keyWords =
             extrairKeyWords(corpus, dicionario, palavrasEmergentes, resultado.similares);
         resultados.push_back(std::move(resultado));
@@ -207,6 +217,9 @@ void AnalisadorSimilaridade::salvarOutputDat(
 
     for (std::size_t i = 0; i < resultados.size(); ++i) {
         const ResultadoConsulta& resultado = resultados[i];
+        if (resultado.indiceAlvo >= 0) {
+            saida << "INDICE;" << resultado.indiceAlvo << '\n';
+        }
         saida << resultado.textoOriginal << '\n';
 
         if (resultado.similares.empty()) {
