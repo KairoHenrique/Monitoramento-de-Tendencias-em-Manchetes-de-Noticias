@@ -47,26 +47,25 @@ AnalisadorFrequencia::analisar(const CorpusManchetes& corpus,
                                const Dicionario& dicionario) {
     const std::size_t totalPalavras = dicionario.tamanho();
 
-    std::vector<int> freqGlobal(totalPalavras, 0);
-    std::vector<int> janela0(totalPalavras, 0);
-    std::vector<int> janela4(totalPalavras, 0);
+    constexpr int NUM_JANELAS = 5;
 
-    const int tamanhoJanela = static_cast<int>(corpus.size()) / 5;
-    const int limiteJ0 = tamanhoJanela;
-    const int inicioJ4 = tamanhoJanela * 4;
+    std::vector<int> freqGlobal(totalPalavras, 0);
+    std::vector<std::vector<int>> frequenciaPorJanela(
+        NUM_JANELAS, std::vector<int>(totalPalavras, 0));
+
+    const int tamanhoJanela = static_cast<int>(corpus.size()) / NUM_JANELAS;
 
     for (std::size_t j = 0; j < corpus.size(); ++j) {
-        const bool emJ0 = static_cast<int>(j) < limiteJ0;
-        const bool emJ4 = static_cast<int>(j) >= inicioJ4;
+        const int indiceJanela =
+            std::min(NUM_JANELAS - 1, static_cast<int>(j) / tamanhoJanela);
         for (const WordId token : corpus.tokens(j)) {
             ++freqGlobal[token];
-            if (emJ0) {
-                ++janela0[token];
-            } else if (emJ4) {
-                ++janela4[token];
-            }
+            ++frequenciaPorJanela[static_cast<std::size_t>(indiceJanela)][token];
         }
     }
+
+    const std::vector<int>& janelaJ1 = frequenciaPorJanela[0];
+    const std::vector<int>& janelaJ5 = frequenciaPorJanela[4];
 
     std::vector<PalavraRanking> ranking;
     ranking.reserve(totalPalavras);
@@ -79,7 +78,7 @@ AnalisadorFrequencia::analisar(const CorpusManchetes& corpus,
         p.palavra = dicionario.palavra(id);
         p.frequenciaGlobal = freqGlobal[id];
         p.taxaCrescimento =
-            static_cast<double>(janela4[id] - janela0[id]) / (janela0[id] + 1);
+            static_cast<double>(janelaJ5[id] - janelaJ1[id]) / (janelaJ1[id] + 1);
         ranking.push_back(std::move(p));
     }
 
