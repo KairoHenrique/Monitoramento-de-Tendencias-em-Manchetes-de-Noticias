@@ -6,6 +6,7 @@
 #include "Manchete.hpp"
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -43,6 +44,12 @@ public:
 
 private:
     void construirIndice(const CorpusManchetes& corpus);
+
+    static std::unordered_map<int, int> construirMapaIdParaPosicao(
+        const CorpusManchetes& corpus);
+
+    static int resolverPosicaoPorId(const std::unordered_map<int, int>& mapaIdParaPosicao,
+                                    int idManchete);
 
     static std::string reconstruirTexto(const CorpusManchetes& corpus,
                                         const Dicionario& dicionario,
