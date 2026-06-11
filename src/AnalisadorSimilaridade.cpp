@@ -5,11 +5,13 @@
 #include <iomanip>
 #include <iostream>
 #include <queue>
+#include <unordered_set>
 
 namespace {
 constexpr double LIMIAR_SIMILARIDADE = 0.7;
 constexpr std::size_t TOP_K = 10;
 constexpr const char* SEPARADOR_SAIDA = "============";
+constexpr const char* MARCADOR_KEYWORDS = "--- KEY-WORDS ---";
 } // namespace
 
 AnalisadorSimilaridade::AnalisadorSimilaridade(const CorpusManchetes& corpus,
@@ -129,9 +131,11 @@ AnalisadorSimilaridade::buscarSimilares(const CorpusManchetes& corpus,
 }
 
 std::vector<AnalisadorSimilaridade::ResultadoConsulta>
-AnalisadorSimilaridade::analisarConsultas(const CorpusManchetes& corpus,
-                                          Dicionario& dicionario,
-                                          const std::vector<std::string>& consultas) {
+AnalisadorSimilaridade::analisarConsultas(
+    const CorpusManchetes& corpus,
+    Dicionario& dicionario,
+    const std::vector<std::string>& consultas,
+    const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes) {
     std::vector<ResultadoConsulta> resultados;
     resultados.reserve(consultas.size());
 
@@ -142,10 +146,37 @@ AnalisadorSimilaridade::analisarConsultas(const CorpusManchetes& corpus,
         std::vector<WordId> tokens;
         ProcessadorTexto::processar(consulta, dicionario, tokens);
         resultado.similares = buscarSimilares(corpus, tokens);
+        resultado.keyWords =
+            extrairKeyWords(corpus, dicionario, palavrasEmergentes, resultado.similares);
         resultados.push_back(std::move(resultado));
     }
 
     return resultados;
+}
+
+std::vector<std::string> AnalisadorSimilaridade::extrairKeyWords(
+    const CorpusManchetes& corpus,
+    const Dicionario& dicionario,
+    const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes,
+    const std::vector<MancheteSimilar>& similares) {
+    std::unordered_set<WordId> conjuntoEmergentes;
+    conjuntoEmergentes.reserve(palavrasEmergentes.size() * 2);
+    for (const auto& palavra : palavrasEmergentes) {
+        conjuntoEmergentes.insert(palavra.id);
+    }
+
+    std::unordered_set<WordId> vistos;
+    std::vector<std::string> keyWords;
+    for (const MancheteSimilar& similar : similares) {
+        for (const WordId token :
+             corpus.tokens(static_cast<std::size_t>(similar.indice))) {
+            if (conjuntoEmergentes.count(token) && vistos.insert(token).second) {
+                keyWords.push_back(dicionario.palavra(token));
+            }
+        }
+    }
+    std::sort(keyWords.begin(), keyWords.end());
+    return keyWords;
 }
 
 std::string AnalisadorSimilaridade::reconstruirTexto(const CorpusManchetes& corpus,
@@ -184,6 +215,15 @@ void AnalisadorSimilaridade::salvarOutputDat(
             for (const MancheteSimilar& similar : resultado.similares) {
                 saida << similar.id << ';' << (similar.jaccard * 100.0) << '%' << ';'
                       << reconstruirTexto(corpus, dicionario, similar.indice) << '\n';
+            }
+        }
+
+        saida << MARCADOR_KEYWORDS << '\n';
+        if (resultado.keyWords.empty()) {
+            saida << "Nenhuma palavra emergente encontrada neste subconjunto.\n";
+        } else {
+            for (const std::string& palavra : resultado.keyWords) {
+                saida << palavra << '\n';
             }
         }
 

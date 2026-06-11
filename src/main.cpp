@@ -141,7 +141,8 @@ int main(int argc, char *argv[]) {
   std::cout << "  Consultas carregadas: " << consultas.size() << std::endl;
 
   const std::vector<AnalisadorSimilaridade::ResultadoConsulta> resultados =
-      analisador.analisarConsultas(corpus, dicionario, consultas);
+      analisador.analisarConsultas(corpus, dicionario, consultas,
+                                   resultado.topEmergentes);
   AnalisadorSimilaridade::salvarOutputDat(caminhoSaida, corpus, dicionario,
                                           resultados);
 
