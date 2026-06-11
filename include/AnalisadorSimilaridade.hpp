@@ -20,6 +20,7 @@ public:
     struct ResultadoConsulta {
         std::string textoOriginal;
         std::vector<MancheteSimilar> similares;
+        std::vector<std::string> keyWords;
     };
 
     AnalisadorSimilaridade(const CorpusManchetes& corpus, const Dicionario& dicionario);
@@ -27,9 +28,11 @@ public:
     std::vector<MancheteSimilar> buscarSimilares(const CorpusManchetes& corpus,
                                                  const std::vector<WordId>& tokensBrutos);
 
-    std::vector<ResultadoConsulta> analisarConsultas(const CorpusManchetes& corpus,
-                                                     Dicionario& dicionario,
-                                                     const std::vector<std::string>& consultas);
+    std::vector<ResultadoConsulta> analisarConsultas(
+        const CorpusManchetes& corpus,
+        Dicionario& dicionario,
+        const std::vector<std::string>& consultas,
+        const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes);
 
     static void salvarOutputDat(const std::string& caminhoSaida,
                                 const CorpusManchetes& corpus,
@@ -42,6 +45,12 @@ private:
     static std::string reconstruirTexto(const CorpusManchetes& corpus,
                                         const Dicionario& dicionario,
                                         int indice);
+
+    static std::vector<std::string> extrairKeyWords(
+        const CorpusManchetes& corpus,
+        const Dicionario& dicionario,
+        const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes,
+        const std::vector<MancheteSimilar>& similares);
 
     const Dicionario& dicionario_;
 
