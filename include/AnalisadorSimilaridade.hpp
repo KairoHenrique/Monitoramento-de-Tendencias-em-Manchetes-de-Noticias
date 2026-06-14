@@ -37,6 +37,12 @@ public:
         const std::vector<int>& indicesAlvo,
         const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes);
 
+    std::vector<ResultadoConsulta> analisarPorTextos(
+        const CorpusManchetes& corpus,
+        Dicionario& dicionario,
+        const std::vector<std::string>& consultas,
+        const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes);
+
     static void salvarOutputDat(const std::string& caminhoSaida,
                                 const CorpusManchetes& corpus,
                                 const Dicionario& dicionario,
@@ -50,6 +56,9 @@ private:
 
     static int resolverPosicaoPorId(const std::unordered_map<int, int>& mapaIdParaPosicao,
                                     int idManchete);
+
+    static int encontrarPosicaoPorTokens(const CorpusManchetes& corpus,
+                                         const std::vector<WordId>& tokens);
 
     static std::string reconstruirTexto(const CorpusManchetes& corpus,
                                         const Dicionario& dicionario,

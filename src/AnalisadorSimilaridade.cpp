@@ -1,4 +1,5 @@
 #include "AnalisadorSimilaridade.hpp"
+#include "ProcessadorTexto.hpp"
 #include <algorithm>
 #include <fstream>
 #include <iomanip>
@@ -184,6 +185,22 @@ int AnalisadorSimilaridade::resolverPosicaoPorId(
     return it->second;
 }
 
+int AnalisadorSimilaridade::encontrarPosicaoPorTokens(
+    const CorpusManchetes& corpus,
+    const std::vector<WordId>& tokens) {
+    for (int pos = 0; pos < static_cast<int>(corpus.size()); ++pos) {
+        const CorpusManchetes::Span span =
+            corpus.tokens(static_cast<std::size_t>(pos));
+        if (span.size() != tokens.size()) {
+            continue;
+        }
+        if (std::equal(span.begin(), span.end(), tokens.begin())) {
+            return pos;
+        }
+    }
+    return -1;
+}
+
 std::vector<AnalisadorSimilaridade::ResultadoConsulta>
 AnalisadorSimilaridade::analisarPorIndices(
     const CorpusManchetes& corpus,
@@ -215,6 +232,37 @@ AnalisadorSimilaridade::analisarPorIndices(
             corpus.tokens(static_cast<std::size_t>(posicaoAlvo));
         tokens.assign(span.begin(), span.end());
 
+        resultado.similares = buscarSimilares(corpus, tokens, posicaoAlvo);
+        resultado.keyWords =
+            extrairKeyWords(corpus, dicionario, palavrasEmergentes, resultado.similares);
+        resultados.push_back(std::move(resultado));
+    }
+
+    return resultados;
+}
+
+std::vector<AnalisadorSimilaridade::ResultadoConsulta>
+AnalisadorSimilaridade::analisarPorTextos(
+    const CorpusManchetes& corpus,
+    Dicionario& dicionario,
+    const std::vector<std::string>& consultas,
+    const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes) {
+    std::vector<ResultadoConsulta> resultados;
+    resultados.reserve(consultas.size());
+
+    for (const std::string& textoConsulta : consultas) {
+        ResultadoConsulta resultado;
+        resultado.textoOriginal = textoConsulta;
+
+        std::vector<WordId> tokens;
+        ProcessadorTexto::processar(textoConsulta, dicionario, tokens);
+        if (tokens.empty()) {
+            resultados.push_back(std::move(resultado));
+            continue;
+        }
+
+        const int posicaoAlvo = encontrarPosicaoPorTokens(corpus, tokens);
+        resultado.indiceAlvo = posicaoAlvo;
         resultado.similares = buscarSimilares(corpus, tokens, posicaoAlvo);
         resultado.keyWords =
             extrairKeyWords(corpus, dicionario, palavrasEmergentes, resultado.similares);
@@ -277,9 +325,6 @@ void AnalisadorSimilaridade::salvarOutputDat(
 
     for (std::size_t i = 0; i < resultados.size(); ++i) {
         const ResultadoConsulta& resultado = resultados[i];
-        if (resultado.indiceAlvo >= 0) {
-            saida << "INDICE;" << resultado.indiceAlvo << '\n';
-        }
         saida << resultado.textoOriginal << '\n';
 
         if (resultado.similares.empty()) {
@@ -295,8 +340,7 @@ void AnalisadorSimilaridade::salvarOutputDat(
                 if (!textosEscritos.insert(textoSimilar).second) {
                     continue;
                 }
-                saida << similar.id << ';' << (similar.jaccard * 100.0) << '%' << ';'
-                      << textoSimilar << '\n';
+                saida << (similar.jaccard * 100.0) << '%' << ';' << textoSimilar << '\n';
             }
         }
 

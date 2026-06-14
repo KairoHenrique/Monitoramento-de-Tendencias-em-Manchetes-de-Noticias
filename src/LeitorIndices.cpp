@@ -33,14 +33,14 @@ std::string LeitorIndices::trim(const std::string& texto) {
     return texto.substr(inicio, fim - inicio);
 }
 
-std::vector<int> LeitorIndices::ler(const std::string& caminhoArquivo) {
+std::vector<std::string> LeitorIndices::ler(const std::string& caminhoArquivo) {
     std::ifstream entrada(caminhoArquivo);
     if (!entrada.is_open()) {
-        std::cerr << "Erro ao abrir arquivo de indices: " << caminhoArquivo << std::endl;
+        std::cerr << "Erro ao abrir arquivo de consultas: " << caminhoArquivo << std::endl;
         return {};
     }
 
-    std::vector<int> indices;
+    std::vector<std::string> consultas;
     std::string linha;
     while (std::getline(entrada, linha)) {
         if (ehSeparador(linha)) {
@@ -52,15 +52,8 @@ std::vector<int> LeitorIndices::ler(const std::string& caminhoArquivo) {
             continue;
         }
 
-        try {
-            const int indice = std::stoi(trecho);
-            if (indice >= 0) {
-                indices.push_back(indice);
-            }
-        } catch (const std::exception&) {
-            std::cerr << "Linha ignorada (indice invalido): " << trecho << std::endl;
-        }
+        consultas.push_back(trecho);
     }
 
-    return indices;
+    return consultas;
 }

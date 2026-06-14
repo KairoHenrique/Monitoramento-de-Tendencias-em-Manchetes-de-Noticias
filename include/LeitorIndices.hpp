@@ -6,8 +6,8 @@
 
 class LeitorIndices {
 public:
-    // Le indices de manchetes alvo de um arquivo .dat (um indice por linha).
-    static std::vector<int> ler(const std::string& caminhoArquivo);
+    // Le textos de consulta de um arquivo .dat (uma manchete por linha).
+    static std::vector<std::string> ler(const std::string& caminhoArquivo);
 
 private:
     static bool ehSeparador(const std::string& linha);

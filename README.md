@@ -22,8 +22,9 @@ O sistema lê a base [*A Million News Headlines*](https://www.kaggle.com/dataset
 2. **Quais termos são emergentes?** — palavras que mais cresceram entre a primeira
    e a última janela temporal, pela taxa
    $C(p) = \dfrac{F_{J5}(p) - F_{J1}(p)}{F_{J1}(p) + 1}$ (Top-100).
-3. **Dada uma manchete alvo, quais são as 10 mais similares** (Índice de Jaccard
-   $\geq 70\%$) e quais palavras emergentes aparecem nesse contexto (*key-words*)?
+3. **Dada uma manchete alvo (texto de consulta), quais são as 10 mais similares**
+   (Índice de Jaccard $\geq 70\%$) e quais palavras emergentes aparecem nesse
+   contexto (*key-words*)?
 
 Trabalho proposto pelo professor **Michel Pires Silva**, da disciplina
 *Algoritmos e Estruturas de Dados I*, do Centro Federal de Educação Tecnológica
@@ -66,7 +67,7 @@ Monitoramento-de-Tendencias-em-Manchetes-de-Noticias/
 │   ├── Dicionario.hpp            # Hash table customizada (palavra <-> ID) + helpers FNV
 │   ├── ProcessadorTexto.hpp      # Normalização e tokenização
 │   ├── LeitorDados.hpp           # Leitura do corpus (mmap + multithreading)
-│   ├── LeitorIndices.hpp         # Leitura de IDs de consulta (input.dat)
+│   ├── LeitorIndices.hpp         # Leitura de textos de consulta (input.dat)
 │   ├── AnalisadorFrequencia.hpp  # Frequências e termos emergentes
 │   └── AnalisadorSimilaridade.hpp # Índice invertido + Jaccard + output.dat
 ├── src/                          # Implementações (.cpp)
@@ -78,8 +79,11 @@ Monitoramento-de-Tendencias-em-Manchetes-de-Noticias/
 │   ├── LeitorIndices.cpp
 │   ├── AnalisadorFrequencia.cpp
 │   └── AnalisadorSimilaridade.cpp
-├── scripts/                      # benchmark.py, gerar_20_exemplos.py
-├── data/                         # input.csv (corpus) + input.dat (IDs de consulta)
+├── scripts/
+│   ├── benchmark.py              # Mediana de tempos por etapa (N execuções)
+│   └── gerar_20_exemplos.py      # Gera 10 consultas de teste em data/consultas/
+├── data/                         # input.csv (corpus) + input.dat (textos de consulta)
+│   └── consultas/                # ids.dat e nomes.dat (exemplos gerados pelo script)
 ├── docs/                         # Gráficos do relatório + gerador
 ├── results/                      # Saídas .dat (rankings + similaridade)
 └── misc/                         # Especificação do trabalho (pratica.pdf)
@@ -96,8 +100,8 @@ flowchart TD
     B --> C["CorpusManchetes (SoA)<br/>tokens uint32_t em buffer flat<br/>+ Dicionário global"]
     C --> D["Etapa 2 — AnalisadorFrequencia<br/>contagem por janelas (J1..J5)<br/>Top-100 frequentes e emergentes"]
     C --> E["Etapa 3 — AnalisadorSimilaridade<br/>constrói índice invertido<br/>(token → manchetes)"]
-    I["data/input.dat<br/>(IDs de consulta)"] --> F
-    D --> F["Etapa 4 — Similaridade por ID<br/>poda + Jaccard + dedup por texto<br/>min-heap Top-10 + key-words"]
+    I["data/input.dat<br/>(textos de consulta)"] --> F
+    D --> F["Etapa 4 — Similaridade por texto<br/>tokeniza consulta + poda + Jaccard<br/>dedup por texto + min-heap Top-10 + key-words"]
     E --> F
     D --> G["results/top100_frequentes.dat<br/>results/top100_emergentes.dat"]
     F --> H["results/output.dat<br/>(Top-10 + key-words por consulta)"]
@@ -115,12 +119,14 @@ flowchart TD
    Top-100 por `partial_sort`.
 3. **Índice invertido** — mapeia cada token (ID) para as posições das manchetes que
    o contêm, permitindo achar candidatos sem varrer toda a base.
-4. **Similaridade** — lê os IDs de consulta em `data/input.dat` (um ID de manchete
-   por linha), resolve cada ID para a posição no corpus, busca candidatos pelo
-   índice invertido, aplica **poda por tamanho**, calcula o Jaccard com **array de
-   carimbos** (sem alocação), **deduplica por texto reconstruído** (mantém o maior
-   Jaccard de cada texto) e mantém as 10 melhores em um **min-heap**; cruza com as
-   emergentes (*key-words*) e grava tudo em `results/output.dat`.
+4. **Similaridade** — lê os textos de consulta em `data/input.dat` (uma manchete por
+   linha), tokeniza cada consulta com o mesmo pipeline do corpus, localiza a manchete
+   correspondente no corpus (se existir, para excluí-la dos similares), busca
+   candidatos pelo índice invertido, aplica **poda por tamanho**, calcula o Jaccard
+   com **array de carimbos** (sem alocação), **deduplica por texto reconstruído**
+   (mantém o maior Jaccard de cada texto) e mantém as 10 melhores em um
+   **min-heap**; cruza com as emergentes (*key-words*) e grava tudo em
+   `results/output.dat`.
 
 > 📌 Decisões técnicas, justificativas de otimização e notas de estudo ficam em
 > documentos Markdown **locais** (não versionados — apenas este README sobe ao
@@ -198,7 +204,9 @@ paralelizar 2+3 foi testado sem ganho (contenção de memória).
 - A corretude foi validada: os rankings `.dat` mantêm os mesmos valores da versão
   anterior (variando apenas a ordem de empates, já que `partial_sort` não é estável).
 - O Top-10 de similares **nunca repete o mesmo texto** na saída: deduplicação em
-  `buscarSimilares` + barreira em `salvarOutputDat` (detalhes no guia de estudo, §10.5).
+  `buscarSimilares` + barreira em `salvarOutputDat`.
+- A Etapa 4 segue a especificação do PDF: consultas por **texto**, não por ID
+  numérico — o programa tokeniza a consulta e busca similares diretamente no corpus.
 
 ## ⏱️ Análise Assintótica
 
@@ -228,7 +236,7 @@ git clone <url-do-repositorio>
 cd Monitoramento-de-Tendencias-em-Manchetes-de-Noticias
 
 # 2. Garantir a base em data/input.csv (formato: YYYYMMDD,texto)
-#    e os IDs de consulta em data/input.dat (um ID por linha)
+#    e os textos de consulta em data/input.dat (uma manchete por linha)
 
 # 3. Compilar (use 'make clean' antes para recompilar do zero)
 make
@@ -239,8 +247,19 @@ make run
 ./monitor data/input.csv data/input.dat results/output.dat
 ```
 
-**Entrada de consultas (`data/input.dat`):** cada linha é o **ID da manchete**
-(número da linha no CSV, começando em 0), não a posição no vetor interno.
+**Entrada de consultas (`data/input.dat`):** cada linha é o **texto da manchete
+alvo** (conforme especificação do PDF). Linhas em branco e separadores compostos
+apenas por `=` e espaços são ignorados. A consulta passa pelo mesmo
+pré-processamento do corpus (minúsculas, apenas `a–z`, tokens com > 3 caracteres).
+
+Para gerar 10 consultas de teste com cenários variados (com/sem similares,
+com/sem *key-words*):
+
+```bash
+python3 scripts/gerar_20_exemplos.py
+# grava data/consultas/nomes.dat (textos) e data/consultas/ids.dat (referência)
+# use nomes.dat como input.dat: cp data/consultas/nomes.dat data/input.dat
+```
 
 **Saídas geradas:**
 - `results/top100_frequentes.dat` — `Rank;Palavra;Frequencia_Global`
@@ -248,16 +267,17 @@ make run
 - `results/output.dat` — blocos por consulta no formato:
 
 ```
-INDICE;<id>
-<texto da manchete alvo>
-<id>;<percentual>%;<texto similar>
+<texto da manchete alvo (consulta)>
+<percentual>%;<texto similar>
 --- KEY-WORDS ---
 <palavra emergente>
 ============
 ```
 
 Cada bloco traz até 10 similares com **textos distintos** (sem duplicatas).
-Resumo de tempos por etapa é impresso no terminal.
+Se nenhuma manchete atinge 70% de Jaccard, aparece a mensagem
+`Nenhuma manchete atingiu 70% de similaridade.`. Resumo de tempos por etapa é
+impresso no terminal.
 
 ## 💻 Ambiente de teste
 
