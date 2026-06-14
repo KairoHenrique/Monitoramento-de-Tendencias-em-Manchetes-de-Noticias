@@ -8,7 +8,7 @@
 #include <unordered_set>
 
 namespace {
-constexpr double LIMIAR_SIMILARIDADE = 0.7;
+constexpr double LIMIAR_SIMILARIDADE = 0.0;
 constexpr std::size_t TOP_K = 10;
 constexpr const char* SEPARADOR_SAIDA = "============";
 constexpr const char* MARCADOR_KEYWORDS = "--- KEY-WORDS ---";
