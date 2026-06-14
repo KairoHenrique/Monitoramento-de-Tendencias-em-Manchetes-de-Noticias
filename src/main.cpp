@@ -4,26 +4,34 @@
 #include "LeitorIndices.hpp"
 #include <algorithm>
 #include <chrono>
+#include <filesystem>
 #include <iostream>
+#include <string>
 
 int main(int argc, char *argv[]) {
-  std::string caminhoCorpus = "data/input.csv";
-  std::string caminhoConsultas = "data/input.dat";
+  std::string caminhoCorpus;
+  std::string caminhoConsultas;
   std::string caminhoSaida = "results/output.dat";
 
-  if (argc > 1) {
+  for (const auto &entrada : std::filesystem::directory_iterator("data")) {
+    if (!entrada.is_regular_file())
+      continue;
+    const auto ext = entrada.path().extension().string();
+    if (ext == ".csv" && caminhoCorpus.empty())
+      caminhoCorpus = entrada.path().string();
+    else if (ext == ".dat" && caminhoConsultas.empty())
+      caminhoConsultas = entrada.path().string();
+  }
+
+  if (argc > 1)
     caminhoCorpus = argv[1];
-  }
-  if (argc > 2) {
+  if (argc > 2)
     caminhoConsultas = argv[2];
-  }
-  if (argc > 3) {
+  if (argc > 3)
     caminhoSaida = argv[3];
-  }
 
   std::cout << "============================================" << std::endl;
   std::cout << " Monitoramento de Tendencias em Manchetes" << std::endl;
-  std::cout << " (consultas por texto - conforme PDF)" << std::endl;
   std::cout << "============================================" << std::endl;
   std::cout << "Corpus:    " << caminhoCorpus << std::endl;
   std::cout << "Consultas: " << caminhoConsultas << std::endl;
