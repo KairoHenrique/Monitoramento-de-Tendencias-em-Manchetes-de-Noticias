@@ -82,10 +82,13 @@ Monitoramento-de-Tendencias-em-Manchetes-de-Noticias/
 ├── scripts/
 │   ├── benchmark.py              # Mediana de tempos por etapa (N execuções)
 │   └── gerar_20_exemplos.py      # Gera 10 consultas de teste em data/consultas/
-├── data/                         # input.csv (corpus) + input.dat (textos de consulta)
-│   └── consultas/                # ids.dat e nomes.dat (exemplos gerados pelo script)
+├── data/                         # input.csv (corpus, baixar) + input.dat (consultas)
+│   ├── .gitkeep
+│   ├── input.csv                 # não versionado — baixar do Kaggle (ver abaixo)
+│   └── input.dat                 # 10 consultas de exemplo (versionado)
 ├── docs/                         # Gráficos do relatório + gerador
-├── results/                      # Saídas .dat (rankings + similaridade)
+├── results/                      # Saídas .dat (geradas pelo programa)
+│   └── .gitkeep
 └── misc/                         # Especificação do trabalho (pratica.pdf)
 ```
 
@@ -232,19 +235,44 @@ Linux (o `mmap`/`pthread` são POSIX).
 
 ```bash
 # 1. Clonar o repositório
-git clone <url-do-repositorio>
+git clone https://github.com/KairoHenrique/Monitoramento-de-Tendencias-em-Manchetes-de-Noticias.git
 cd Monitoramento-de-Tendencias-em-Manchetes-de-Noticias
 
-# 2. Garantir a base em data/input.csv (formato: YYYYMMDD,texto)
-#    e os textos de consulta em data/input.dat (uma manchete por linha)
+# 2. Baixar o corpus (não está no Git — ~60 MB)
+#    https://www.kaggle.com/datasets/therohk/million-headlines
+#    Salvar como data/input.csv (formato: publish_date,headline_text)
 
-# 3. Compilar (use 'make clean' antes para recompilar do zero)
-make
+# 3. Consultas: o repositório já traz data/input.dat (10 manchetes de teste).
+#    Para gerar outras consultas:
+#    python3 scripts/gerar_20_exemplos.py   # requer input.csv + results/top100_emergentes.dat
 
-# 4. Executar (padrão: corpus + consultas + saída)
+# 4. Compilar
+make clean && make
+
+# 5. Executar
 make run
-# ou com caminhos explícitos:
+# ou:
 ./monitor data/input.csv data/input.dat results/output.dat
+```
+
+### Teste rápido (checklist)
+
+| Passo | Comando / arquivo | Resultado esperado |
+|-------|-------------------|--------------------|
+| Compilar | `make` | gera `./monitor` |
+| Rodar | `make run` | ~0,6 s total, sem erro |
+| Rankings | `results/top100_frequentes.dat` | 100 linhas `Rank;Palavra;Freq` |
+| Emergentes | `results/top100_emergentes.dat` | 100 linhas com taxa $C(p)$ |
+| Similaridade | `results/output.dat` | 10 blocos (consulta + similares + key-words) |
+
+Exemplo de bloco em `results/output.dat`:
+
+```
+sydney morning briefing thursday april 23
+83.33%;sydney morning briefing thursday april coronavirus
+--- KEY-WORDS ---
+coronavirus
+============
 ```
 
 **Entrada de consultas (`data/input.dat`):** cada linha é o **texto da manchete
@@ -252,13 +280,13 @@ alvo** (conforme especificação do PDF). Linhas em branco e separadores compost
 apenas por `=` e espaços são ignorados. A consulta passa pelo mesmo
 pré-processamento do corpus (minúsculas, apenas `a–z`, tokens com > 3 caracteres).
 
-Para gerar 10 consultas de teste com cenários variados (com/sem similares,
-com/sem *key-words*):
+Para gerar 10 consultas **alternativas** (cenários com/sem similares e key-words):
 
 ```bash
+make run   # gera top100_emergentes.dat na 1ª execução
 python3 scripts/gerar_20_exemplos.py
-# grava data/consultas/nomes.dat (textos) e data/consultas/ids.dat (referência)
-# use nomes.dat como input.dat: cp data/consultas/nomes.dat data/input.dat
+cp data/consultas/nomes.dat data/input.dat
+make run
 ```
 
 **Saídas geradas:**
