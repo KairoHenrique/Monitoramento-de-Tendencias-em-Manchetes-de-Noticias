@@ -6,6 +6,7 @@
 #include "Manchete.hpp"
 #include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include <vector>
 
@@ -18,6 +19,7 @@ public:
     };
 
     struct ResultadoConsulta {
+        int indiceAlvo = -1;
         std::string textoOriginal;
         std::vector<MancheteSimilar> similares;
         std::vector<std::string> keyWords;
@@ -26,9 +28,16 @@ public:
     AnalisadorSimilaridade(const CorpusManchetes& corpus, const Dicionario& dicionario);
 
     std::vector<MancheteSimilar> buscarSimilares(const CorpusManchetes& corpus,
-                                                 const std::vector<WordId>& tokensBrutos);
+                                                 const std::vector<WordId>& tokensBrutos,
+                                                 int indiceExcluir = -1);
 
-    std::vector<ResultadoConsulta> analisarConsultas(
+    std::vector<ResultadoConsulta> analisarPorIndices(
+        const CorpusManchetes& corpus,
+        const Dicionario& dicionario,
+        const std::vector<int>& indicesAlvo,
+        const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes);
+
+    std::vector<ResultadoConsulta> analisarPorTextos(
         const CorpusManchetes& corpus,
         Dicionario& dicionario,
         const std::vector<std::string>& consultas,
@@ -41,6 +50,15 @@ public:
 
 private:
     void construirIndice(const CorpusManchetes& corpus);
+
+    static std::unordered_map<int, int> construirMapaIdParaPosicao(
+        const CorpusManchetes& corpus);
+
+    static int resolverPosicaoPorId(const std::unordered_map<int, int>& mapaIdParaPosicao,
+                                    int idManchete);
+
+    static int encontrarPosicaoPorTokens(const CorpusManchetes& corpus,
+                                         const std::vector<WordId>& tokens);
 
     static std::string reconstruirTexto(const CorpusManchetes& corpus,
                                         const Dicionario& dicionario,

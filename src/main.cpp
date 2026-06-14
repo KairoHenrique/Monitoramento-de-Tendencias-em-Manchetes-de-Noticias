@@ -1,7 +1,7 @@
 #include "AnalisadorFrequencia.hpp"
 #include "AnalisadorSimilaridade.hpp"
-#include "LeitorConsultas.hpp"
 #include "LeitorDados.hpp"
+#include "LeitorIndices.hpp"
 #include <algorithm>
 #include <chrono>
 #include <iostream>
@@ -23,6 +23,7 @@ int main(int argc, char *argv[]) {
 
   std::cout << "============================================" << std::endl;
   std::cout << " Monitoramento de Tendencias em Manchetes" << std::endl;
+  std::cout << " (consultas por texto - conforme PDF)" << std::endl;
   std::cout << "============================================" << std::endl;
   std::cout << "Corpus:    " << caminhoCorpus << std::endl;
   std::cout << "Consultas: " << caminhoConsultas << std::endl;
@@ -124,16 +125,15 @@ int main(int argc, char *argv[]) {
             << std::endl;
 
   // ==========================================
-  // ETAPA 4: Analise de similaridade via input.dat
+  // ETAPA 4: Analise de similaridade por texto
   // ==========================================
-  std::cout << "[4/4] Analise de similaridade textual..." << std::endl;
+  std::cout << "[4/4] Analise de similaridade por texto..." << std::endl;
 
   auto inicioEtapa4 = std::chrono::high_resolution_clock::now();
 
-  const std::vector<std::string> consultas =
-      LeitorConsultas::ler(caminhoConsultas);
+  const std::vector<std::string> consultas = LeitorIndices::ler(caminhoConsultas);
   if (consultas.empty()) {
-    std::cerr << "Nenhuma manchete de consulta encontrada em: "
+    std::cerr << "Nenhuma consulta encontrada em: "
               << caminhoConsultas << std::endl;
     return 1;
   }
@@ -141,7 +141,7 @@ int main(int argc, char *argv[]) {
   std::cout << "  Consultas carregadas: " << consultas.size() << std::endl;
 
   const std::vector<AnalisadorSimilaridade::ResultadoConsulta> resultados =
-      analisador.analisarConsultas(corpus, dicionario, consultas,
+      analisador.analisarPorTextos(corpus, dicionario, consultas,
                                    resultado.topEmergentes);
   AnalisadorSimilaridade::salvarOutputDat(caminhoSaida, corpus, dicionario,
                                           resultados);
