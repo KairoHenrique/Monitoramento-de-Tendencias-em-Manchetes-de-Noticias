@@ -16,7 +16,7 @@ resultado processa **1,24 milhão de manchetes em menos de 1 segundo**.
 ## 📑 Descrição do projeto
 
 O sistema lê a base [*A Million News Headlines*](https://www.kaggle.com/datasets/therohk/million-headlines)
-(`data/input.csv`, formato `YYYYMMDD,texto`) e responde a três perguntas:
+(`data/*.csv`, formato `YYYYMMDD,texto`) e responde a três perguntas:
 
 1. **Quais são as palavras mais frequentes?** (Top-100 global)
 2. **Quais termos são emergentes?** — palavras que mais cresceram entre a primeira
@@ -67,7 +67,7 @@ Monitoramento-de-Tendencias-em-Manchetes-de-Noticias/
 │   ├── Dicionario.hpp            # Hash table customizada (palavra <-> ID) + helpers FNV
 │   ├── ProcessadorTexto.hpp      # Normalização e tokenização
 │   ├── LeitorDados.hpp           # Leitura do corpus (mmap + multithreading)
-│   ├── LeitorIndices.hpp         # Leitura de textos de consulta (input.dat)
+│   ├── LeitorIndices.hpp         # Leitura de textos de consulta (.dat em data/)
 │   ├── AnalisadorFrequencia.hpp  # Frequências e termos emergentes
 │   └── AnalisadorSimilaridade.hpp # Índice invertido + Jaccard + output.dat
 ├── src/                          # Implementações (.cpp)
@@ -82,13 +82,16 @@ Monitoramento-de-Tendencias-em-Manchetes-de-Noticias/
 ├── scripts/
 │   ├── benchmark.py              # Mediana de tempos por etapa (N execuções)
 │   └── gerar_20_exemplos.py      # Gera 10 consultas de teste em data/consultas/
-├── data/                         # input.csv (corpus, baixar) + input.dat (consultas)
+├── data/                         # corpus (.csv) + consultas (.dat) — nomes livres
 │   ├── .gitkeep
 │   ├── input.csv                 # não versionado — baixar do Kaggle (ver abaixo)
 │   └── input.dat                 # 10 consultas de exemplo (versionado)
 ├── docs/                         # Gráficos do relatório + gerador
-├── results/                      # Saídas .dat (geradas pelo programa)
-│   └── .gitkeep
+├── results/                      # Saídas .dat (exemplos versionados)
+│   ├── .gitkeep
+│   ├── top100_frequentes.dat
+│   ├── top100_emergentes.dat
+│   └── output.dat
 └── misc/                         # Especificação do trabalho (pratica.pdf)
 ```
 
@@ -103,7 +106,7 @@ flowchart TD
     B --> C["CorpusManchetes (SoA)<br/>tokens uint32_t em buffer flat<br/>+ Dicionário global"]
     C --> D["Etapa 2 — AnalisadorFrequencia<br/>contagem por janelas (J1..J5)<br/>Top-100 frequentes e emergentes"]
     C --> E["Etapa 3 — AnalisadorSimilaridade<br/>constrói índice invertido<br/>(token → manchetes)"]
-    I["data/input.dat<br/>(textos de consulta)"] --> F
+    I["data/*.dat<br/>(textos de consulta)"] --> F
     D --> F["Etapa 4 — Similaridade por texto<br/>tokeniza consulta + poda + Jaccard<br/>dedup por texto + min-heap Top-10 + key-words"]
     E --> F
     D --> G["results/top100_frequentes.dat<br/>results/top100_emergentes.dat"]
@@ -122,7 +125,7 @@ flowchart TD
    Top-100 por `partial_sort`.
 3. **Índice invertido** — mapeia cada token (ID) para as posições das manchetes que
    o contêm, permitindo achar candidatos sem varrer toda a base.
-4. **Similaridade** — lê os textos de consulta em `data/input.dat` (uma manchete por
+4. **Similaridade** — lê os textos de consulta em `data/` (arquivo `.dat`, uma manchete por
    linha), tokeniza cada consulta com o mesmo pipeline do corpus, localiza a manchete
    correspondente no corpus (se existir, para excluí-la dos similares), busca
    candidatos pelo índice invertido, aplica **poda por tamanho**, calcula o Jaccard
@@ -240,9 +243,10 @@ cd Monitoramento-de-Tendencias-em-Manchetes-de-Noticias
 
 # 2. Baixar o corpus (não está no Git — ~60 MB)
 #    https://www.kaggle.com/datasets/therohk/million-headlines
-#    Salvar como data/input.csv (formato: publish_date,headline_text)
+#    Salvar como data/input.csv (ou qualquer nome .csv em data/)
 
-# 3. Consultas: o repositório já traz data/input.dat (10 manchetes de teste).
+# 3. Consultas: o repositório traz data/input.dat (10 manchetes de teste).
+#    O programa detecta automaticamente o .csv e o .dat em data/.
 #    Para gerar outras consultas:
 #    python3 scripts/gerar_20_exemplos.py   # requer input.csv + results/top100_emergentes.dat
 
@@ -251,9 +255,15 @@ make clean && make
 
 # 5. Executar
 make run
-# ou:
+# ou, com caminhos explícitos:
 ./monitor data/input.csv data/input.dat results/output.dat
 ```
+
+O programa usa por padrão o **primeiro `.csv` e o primeiro `.dat`** encontrados em
+`data/` (nomes livres). Argumentos na linha de comando sobrescrevem essa detecção.
+
+O repositório inclui **`results/`** com saídas de exemplo (`top100_*.dat` e
+`output.dat`) para validação sem rodar o corpus completo.
 
 ### Teste rápido (checklist)
 
@@ -261,9 +271,9 @@ make run
 |-------|-------------------|--------------------|
 | Compilar | `make` | gera `./monitor` |
 | Rodar | `make run` | ~0,6 s total, sem erro |
-| Rankings | `results/top100_frequentes.dat` | 100 linhas `Rank;Palavra;Freq` |
-| Emergentes | `results/top100_emergentes.dat` | 100 linhas com taxa $C(p)$ |
-| Similaridade | `results/output.dat` | 10 blocos (consulta + similares + key-words) |
+| Rankings | `results/top100_frequentes.dat` | 100 linhas `Rank;Palavra;Freq` (versionado) |
+| Emergentes | `results/top100_emergentes.dat` | 100 linhas com taxa $C(p)$ (versionado) |
+| Similaridade | `results/output.dat` | 10 blocos (consulta + similares + key-words, versionado) |
 
 Exemplo de bloco em `results/output.dat`:
 
@@ -275,7 +285,7 @@ coronavirus
 ============
 ```
 
-**Entrada de consultas (`data/input.dat`):** cada linha é o **texto da manchete
+**Entrada de consultas (`data/*.dat`):** cada linha é o **texto da manchete
 alvo** (conforme especificação do PDF). Linhas em branco e separadores compostos
 apenas por `=` e espaços são ignorados. A consulta passa pelo mesmo
 pré-processamento do corpus (minúsculas, apenas `a–z`, tokens com > 3 caracteres).
@@ -289,7 +299,7 @@ cp data/consultas/nomes.dat data/input.dat
 make run
 ```
 
-**Saídas geradas:**
+**Saídas** (em `results/`, regeneradas a cada execução; exemplos versionados no Git):
 - `results/top100_frequentes.dat` — `Rank;Palavra;Frequencia_Global`
 - `results/top100_emergentes.dat` — `Rank;Palavra;Taxa_Crescimento;Frequencia_Global`
 - `results/output.dat` — blocos por consulta no formato:
