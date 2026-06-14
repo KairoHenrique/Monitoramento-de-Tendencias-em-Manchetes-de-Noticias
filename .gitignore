@@ -5,14 +5,11 @@ monitor
 # Ignorar arquivos de dados e textos grandes
 *.csv
 *.txt
-*.dat
 
-# Apenas README.md é versionado; demais .md ficam locais
+# Apenas README.md é versionado;
 *.md
 !README.md
 
-# Exceção (opcional): se quiser manter o dummy.csv rastreado, descomente a linha abaixo
-# !data/dummy.csv
 
 # OS generated files
 .DS_Store
@@ -22,4 +19,3 @@ monitor
 .Trashes
 ehthumbs.db
 Thumbs.db
-sobre o trab.md
