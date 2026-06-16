@@ -151,8 +151,8 @@ int main(int argc, char *argv[]) {
   const std::vector<AnalisadorSimilaridade::ResultadoConsulta> resultados =
       analisador.analisarPorTextos(corpus, dicionario, consultas,
                                    resultado.topEmergentes);
-  AnalisadorSimilaridade::salvarOutputDat(caminhoSaida, corpus, dicionario,
-                                          resultados);
+  AnalisadorSimilaridade::salvarOutputDat(caminhoSaida, caminhoCorpus, corpus,
+                                          dicionario, resultados);
 
   auto fimEtapa4 = std::chrono::high_resolution_clock::now();
   std::chrono::duration<double> duracaoEtapa4 = fimEtapa4 - inicioEtapa4;

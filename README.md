@@ -23,8 +23,8 @@ O sistema lê a base [*A Million News Headlines*](https://www.kaggle.com/dataset
    e a última janela temporal, pela taxa
    $C(p) = \dfrac{F_{J5}(p) - F_{J1}(p)}{F_{J1}(p) + 1}$ (Top-100).
 3. **Dada uma manchete alvo (texto de consulta), quais são as 10 mais similares**
-   (Índice de Jaccard $\geq 70\%$) e quais palavras emergentes aparecem nesse
-   contexto (*key-words*)?
+   (maior Índice de Jaccard entre as candidatas) e quais palavras emergentes
+   aparecem nesse contexto (*key-words*)?
 
 Trabalho proposto pelo professor **Michel Pires Silva**, da disciplina
 *Algoritmos e Estruturas de Dados I*, do Centro Federal de Educação Tecnológica
@@ -44,9 +44,9 @@ Para que "Apple", "apple!" e "apple" contem como o mesmo termo, cada linha passa
 
 O pré-processador **não remove manchetes repetidas** do corpus: a mesma manchete
 pode aparecer em datas diferentes no dataset (cada linha tem um ID único e conta
-para frequência/emergentes). Na Etapa 4, o Top-10 de similares deduplica por
-**texto reconstruído** — o usuário recebe até 10 manchetes com textos distintos,
-mantendo o maior Jaccard de cada uma.
+para frequência/emergentes). Na Etapa 4, o Top-10 deduplica internamente por
+**texto tokenizado**; na **saída** (`output.dat`), cada similar é relida do CSV
+original via `offsetArquivo` (seek), preservando palavras curtas e pontuação.
 
 ### 📌 2. Estruturas de dados obrigatórias (e como foram atendidas)
 
@@ -63,7 +63,7 @@ Monitoramento-de-Tendencias-em-Manchetes-de-Noticias/
 ├── Makefile                      # Automação da compilação (flags de performance)
 ├── README.md                     # Este arquivo (único .md versionado)
 ├── include/                      # Cabeçalhos (.hpp)
-│   ├── Manchete.hpp              # Manchete (id/offset/tamanho) + CorpusManchetes (SoA) + WordId
+│   ├── Manchete.hpp              # Manchete (id/offset/tokens/offsetArquivo) + CorpusManchetes (SoA)
 │   ├── Dicionario.hpp            # Hash table customizada (palavra <-> ID) + helpers FNV
 │   ├── ProcessadorTexto.hpp      # Normalização e tokenização
 │   ├── LeitorDados.hpp           # Leitura do corpus (mmap + multithreading)
@@ -102,37 +102,36 @@ classe com responsabilidade única:
 
 ```mermaid
 flowchart TD
-    A["input.csv<br/>(1,24M linhas)"] --> B["Etapa 1 — LeitorDados<br/>mmap + N threads<br/>normaliza, tokeniza, gera WordId (hash FNV no scan)"]
-    B --> C["CorpusManchetes (SoA)<br/>tokens uint32_t em buffer flat<br/>+ Dicionário global"]
-    C --> D["Etapa 2 — AnalisadorFrequencia<br/>contagem por janelas (J1..J5)<br/>Top-100 frequentes e emergentes"]
-    C --> E["Etapa 3 — AnalisadorSimilaridade<br/>constrói índice invertido<br/>(token → manchetes)"]
-    I["data/*.dat<br/>(textos de consulta)"] --> F
-    D --> F["Etapa 4 — Similaridade por texto<br/>tokeniza consulta + poda + Jaccard<br/>dedup por texto + min-heap Top-10 + key-words"]
+    A["data/*.csv<br/>(1,24M linhas)"] --> B["Etapa 1 — LeitorDados<br/>mmap + N threads<br/>tokeniza + grava offsetArquivo (seek)<br/>munmap — texto bruto descartado"]
+    B --> C["CorpusManchetes (SoA)<br/>tokens WordId + offset por linha<br/>+ Dicionário global"]
+    C --> D["Etapa 2 — AnalisadorFrequencia<br/>Top-100 frequentes e emergentes"]
+    C --> E["Etapa 3 — AnalisadorSimilaridade<br/>índice invertido (token → manchetes)"]
+    I["data/*.dat<br/>(consultas)"] --> F
+    A --> F
+    D --> F["Etapa 4 — Similaridade<br/>Jaccard por tokens + Top-10 + key-words"]
     E --> F
-    D --> G["results/top100_frequentes.dat<br/>results/top100_emergentes.dat"]
-    F --> H["results/output.dat<br/>(Top-10 + key-words por consulta)"]
+    F --> H["results/output.dat<br/>seek no CSV → título original<br/>(ex.: 1 in 12 qld drivers...)"]
+    D --> G["results/top100_*.dat"]
 ```
 
 **O que cada etapa faz, em detalhe:**
 
 1. **Leitura e pré-processamento** — o arquivo é mapeado com `mmap` e dividido em
    blocos por thread. Cada thread normaliza, tokeniza e converte cada palavra em um
-   `WordId` (inteiro) usando um dicionário local; o **hash FNV-1a é calculado
-   durante a própria tokenização** (sem segunda passada). Ao final, os dicionários
-   locais são mesclados em um global. **Nenhuma cópia do texto bruto** é mantida.
+   `WordId` (inteiro); o **hash FNV-1a é calculado durante a tokenização**. Para cada
+   linha válida, grava-se `offsetArquivo` (posição de *seek* no CSV). Após o merge,
+   o `munmap` descarta o texto bruto da RAM — ficam só tokens + offsets.
 2. **Frequências e emergentes** — uma única passada conta a frequência global e nas
    janelas temporais (vetores indexados por ID), calcula $C(p)$ e extrai os
    Top-100 por `partial_sort`.
 3. **Índice invertido** — mapeia cada token (ID) para as posições das manchetes que
    o contêm, permitindo achar candidatos sem varrer toda a base.
-4. **Similaridade** — lê os textos de consulta em `data/` (arquivo `.dat`, uma manchete por
-   linha), tokeniza cada consulta com o mesmo pipeline do corpus, localiza a manchete
-   correspondente no corpus (se existir, para excluí-la dos similares), busca
-   candidatos pelo índice invertido, aplica **poda por tamanho**, calcula o Jaccard
-   com **array de carimbos** (sem alocação), **deduplica por texto reconstruído**
-   (mantém o maior Jaccard de cada texto) e mantém as 10 melhores em um
-   **min-heap**; cruza com as emergentes (*key-words*) e grava tudo em
-   `results/output.dat`.
+4. **Similaridade** — lê consultas em `data/*.dat`, tokeniza com o mesmo pipeline,
+   busca candidatos pelo índice invertido, aplica poda por tamanho e Jaccard com
+   *stamp array*, mantém Top-10 em *min-heap* (`LIMIAR_SIMILARIDADE = 0.0`).
+   Ao gravar `output.dat`, **`LeitorDados::lerMancheteOriginal`** faz *seek* no CSV
+   e imprime o **título original** de cada similar (consulta continua sendo o texto
+   do `.dat`).
 
 > 📌 Decisões técnicas, justificativas de otimização e notas de estudo ficam em
 > documentos Markdown **locais** (não versionados — apenas este README sobe ao
@@ -141,10 +140,23 @@ flowchart TD
 ## 🧪 Experimentos e Resultados
 
 Para entender **o que o algoritmo de fato faz** em termos de custo, instrumentamos
-cada etapa com `std::chrono` e medimos sobre a base completa (**1.243.846**
-manchetes válidas, **98.226** palavras únicas, **6.300.075** tokens). Os números
-abaixo são a **mediana de 20 execuções** na máquina de teste (use
-`python3 scripts/benchmark.py --runs 20` para reproduzir).
+cada etapa com `std::chrono` sobre a base completa (**1.243.846** manchetes válidas,
+**98.226** palavras únicas, **6.300.075** tokens, média **5,065** tokens/manchete).
+
+**Execução de referência** (`make run`, Debian 13, i7-1255U, 12 threads, *page cache*
+quente):
+
+| Etapa | Tempo (CPU) | % do total |
+|-------|------------:|-----------:|
+| 1 — Leitura + Tokenização | 0,287 s | ~50% |
+| 2 — Frequências / janelas | 0,038 s | ~6% |
+| 3 — Índice invertido | 0,121 s | ~21% |
+| 4 — Similaridade (10 consultas) | 0,134 s | ~23% |
+| **Total** | **0,581 s** | 100% |
+
+Para comparações estáveis entre versões, use a **mediana de N execuções**
+(`python3 scripts/benchmark.py --runs 20`). Os gráficos abaixo usam mediana histórica
+de 20 runs (~0,60 s total).
 
 ### Onde o tempo é gasto
 
@@ -152,19 +164,16 @@ abaixo são a **mediana de 20 execuções** na máquina de teste (use
 
 | Etapa | Tempo (CPU) | Observação |
 |-------|------------:|-----------|
-| 1 — Leitura + Tokenização | ~0,51 s | dominante (~70% do total) |
+| 1 — Leitura + Tokenização | ~0,29–0,51 s | dominante (~50–70% do total) |
 | 2 — Frequências / janelas | ~0,04 s | ~6% |
-| 3 — Índice invertido | ~0,13 s | ~22% |
-| 4 — Similaridade (Jaccard) | ~0,15 s (10 consultas) | ~1–25% conforme N |
-| **Total** | **~0,60 s** | 100% |
+| 3 — Índice invertido | ~0,12–0,13 s | ~21–22% |
+| 4 — Similaridade (Jaccard) | ~0,13–0,15 s (10 consultas) | ~23–25% |
+| **Total** | **~0,58–0,60 s** | 100% |
 
-**Discussão.** O custo é claramente dominado pela **Etapa 1** (I/O + tokenização):
-ela toca *todos* os 6,3 milhões de tokens e constrói o dicionário. A Etapa 4, que
-seria $O(n^2)$ na abordagem ingênua, custa **~3 ms** — graças ao índice invertido
-e à poda por tamanho, que reduzem o espaço de busca a poucas dezenas de candidatos
-em vez de 1,24 milhão. Paralelizar as Etapas 2 e 3 **foi testado e descartado**
-(contenção de memória; sem ganho líquido). Isso confirma a tese do trabalho:
-**a escolha das estruturas de dados é o que torna o problema tratável**.
+**Discussão.** O custo continua dominado pela **Etapa 1** (I/O + tokenização).
+A Etapa 4 inclui *seek* no CSV para cada similar impresso (~10 leituras por consulta),
+custo desprezível frente ao índice invertido. Paralelizar as Etapas 2 e 3 **foi
+testado e descartado** (contenção de memória; sem ganho líquido).
 
 > ⚠️ Execuções isoladas variam (±0,1 s) por causa de *page cache* e processos em
 > segundo plano; por isso reportamos a **mediana de 20 execuções**, não uma corrida
@@ -211,6 +220,8 @@ paralelizar 2+3 foi testado sem ganho (contenção de memória).
   anterior (variando apenas a ordem de empates, já que `partial_sort` não é estável).
 - O Top-10 de similares **nunca repete o mesmo texto** na saída: deduplicação em
   `buscarSimilares` + barreira em `salvarOutputDat`.
+- **`offsetArquivo` + seek:** similaridade só com tokens; títulos no `output.dat`
+  vêm do CSV original (palavras ≤3 letras e pontuação preservadas na exibição).
 - A Etapa 4 segue a especificação do PDF: consultas por **texto**, não por ID
   numérico — o programa tokeniza a consulta e busca similares diretamente no corpus.
 
@@ -270,18 +281,19 @@ O repositório inclui **`results/`** com saídas de exemplo (`top100_*.dat` e
 | Passo | Comando / arquivo | Resultado esperado |
 |-------|-------------------|--------------------|
 | Compilar | `make` | gera `./monitor` |
-| Rodar | `make run` | ~0,6 s total, sem erro |
+| Rodar | `make run` | ~0,58 s total, sem erro |
 | Rankings | `results/top100_frequentes.dat` | 100 linhas `Rank;Palavra;Freq` (versionado) |
 | Emergentes | `results/top100_emergentes.dat` | 100 linhas com taxa $C(p)$ (versionado) |
 | Similaridade | `results/output.dat` | 10 blocos (consulta + similares + key-words, versionado) |
 
-Exemplo de bloco em `results/output.dat`:
+Exemplo de bloco em `results/output.dat` (títulos **originais** relidos do CSV):
 
 ```
-sydney morning briefing thursday april 23
-83.33%;sydney morning briefing thursday april coronavirus
+1 in 12 qld drivers test positive to drugs
+80.00%;hundreds of qld drivers test positive for drugs
+50.00%;two truck drivers test positive in queensland
 --- KEY-WORDS ---
-coronavirus
+drugs
 ============
 ```
 
@@ -312,8 +324,8 @@ make run
 ============
 ```
 
-Cada bloco traz até 10 similares com **textos distintos** (sem duplicatas).
-Se nenhuma manchete atinge 70% de Jaccard, aparece a mensagem
+Cada bloco traz até 10 similares com **textos distintos** (sem duplicatas),
+ordenados por Jaccard decrescente. Se não houver candidatas, aparece
 `Nenhuma manchete atingiu 70% de similaridade.`. Resumo de tempos por etapa é
 impresso no terminal.
 

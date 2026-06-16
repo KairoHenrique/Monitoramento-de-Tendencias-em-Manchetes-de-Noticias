@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <fcntl.h>
+#include <fstream>
 #include <iostream>
 #include <string_view>
 #include <sys/mman.h>
@@ -56,7 +57,7 @@ void LeitorDados::processarBloco(const char* dados, std::size_t inicio,
             tokens.clear();
             ProcessadorTexto::processar(texto, saida.dicionario, tokens);
             if (!tokens.empty()) {
-                saida.corpus.adicionar(static_cast<int>(indiceLocal), tokens);
+                saida.corpus.adicionar(static_cast<int>(indiceLocal), tokens, i);
             }
         }
 
@@ -104,7 +105,8 @@ LeitorDados::Resultado LeitorDados::mesclar(std::vector<ParteLocal>& partes) {
             resultado.corpus.adicionarRemapeado(
                 manchete.id + static_cast<int>(offsetLinhas),
                 parte.corpus.tokens(i),
-                remap.data());
+                remap.data(),
+                manchete.offsetArquivo);
         }
 
         offsetLinhas += parte.linhas;
@@ -181,4 +183,24 @@ LeitorDados::Resultado LeitorDados::lerManchetes(const std::string& caminhoArqui
     ::close(fd);
 
     return resultado;
+}
+
+std::string LeitorDados::lerMancheteOriginal(const std::string& caminhoArquivo,
+                                             const std::uint64_t offsetArquivo) {
+    std::ifstream arquivo(caminhoArquivo);
+    if (!arquivo.is_open()) {
+        return {};
+    }
+
+    arquivo.seekg(static_cast<std::streamoff>(offsetArquivo));
+    std::string linha;
+    if (!std::getline(arquivo, linha)) {
+        return {};
+    }
+    if (!linha.empty() && linha.back() == '\r') {
+        linha.pop_back();
+    }
+
+    const std::string_view texto = ProcessadorTexto::extrairManchete(linha);
+    return std::string(texto);
 }

@@ -1,4 +1,5 @@
 #include "AnalisadorSimilaridade.hpp"
+#include "LeitorDados.hpp"
 #include "ProcessadorTexto.hpp"
 #include <algorithm>
 #include <fstream>
@@ -312,6 +313,7 @@ std::string AnalisadorSimilaridade::reconstruirTexto(const CorpusManchetes& corp
 
 void AnalisadorSimilaridade::salvarOutputDat(
     const std::string& caminhoSaida,
+    const std::string& caminhoCorpus,
     const CorpusManchetes& corpus,
     const Dicionario& dicionario,
     const std::vector<ResultadoConsulta>& resultados) {
@@ -320,6 +322,16 @@ void AnalisadorSimilaridade::salvarOutputDat(
         std::cerr << "Erro ao criar arquivo de saida: " << caminhoSaida << std::endl;
         return;
     }
+
+    const auto obterTextoOriginal = [&](const int indice) -> std::string {
+        const Manchete& manchete = corpus[static_cast<std::size_t>(indice)];
+        std::string texto =
+            LeitorDados::lerMancheteOriginal(caminhoCorpus, manchete.offsetArquivo);
+        if (texto.empty()) {
+            texto = reconstruirTexto(corpus, dicionario, indice);
+        }
+        return texto;
+    };
 
     saida << std::fixed << std::setprecision(2);
 
@@ -335,8 +347,7 @@ void AnalisadorSimilaridade::salvarOutputDat(
             textosEscritos.insert(resultado.textoOriginal);
 
             for (const MancheteSimilar& similar : resultado.similares) {
-                const std::string textoSimilar =
-                    reconstruirTexto(corpus, dicionario, similar.indice);
+                const std::string textoSimilar = obterTextoOriginal(similar.indice);
                 if (!textosEscritos.insert(textoSimilar).second) {
                     continue;
                 }

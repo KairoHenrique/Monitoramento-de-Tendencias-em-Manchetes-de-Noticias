@@ -44,6 +44,7 @@ public:
         const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes);
 
     static void salvarOutputDat(const std::string& caminhoSaida,
+                                const std::string& caminhoCorpus,
                                 const CorpusManchetes& corpus,
                                 const Dicionario& dicionario,
                                 const std::vector<ResultadoConsulta>& resultados);

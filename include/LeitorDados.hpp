@@ -15,6 +15,10 @@ public:
 
     static Resultado lerManchetes(const std::string& caminhoArquivo);
 
+    // Relê a manchete original (texto após a vírgula) a partir do offset gravado na Etapa 1.
+    static std::string lerMancheteOriginal(const std::string& caminhoArquivo,
+                                           std::uint64_t offsetArquivo);
+
 private:
     struct ParteLocal {
         Dicionario dicionario;

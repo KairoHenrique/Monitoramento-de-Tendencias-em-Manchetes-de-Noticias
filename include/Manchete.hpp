@@ -12,6 +12,7 @@ struct Manchete {
     int id;
     std::uint32_t offset;
     std::uint32_t tamanho;
+    std::uint64_t offsetArquivo = 0; // posicao (seek) da linha no CSV original
 };
 
 // Armazenamento SoA: um unico buffer contiguo de tokens + cabecalhos por manchete.
@@ -28,11 +29,14 @@ public:
 
     void reservar(std::size_t numManchetes, std::size_t numTokens);
 
-    void adicionar(int id, const WordId* inicio, const WordId* fim);
-    void adicionar(int id, const std::vector<WordId>& tokens);
+    void adicionar(int id, const WordId* inicio, const WordId* fim,
+                   std::uint64_t offsetArquivo = 0);
+    void adicionar(int id, const std::vector<WordId>& tokens,
+                   std::uint64_t offsetArquivo = 0);
 
     // Insere manchete remapeando IDs locais -> globais (merge entre threads).
-    void adicionarRemapeado(int id, Span tokens, const WordId* remap);
+    void adicionarRemapeado(int id, Span tokens, const WordId* remap,
+                            std::uint64_t offsetArquivo);
 
     std::size_t size() const { return manchetes_.size(); }
     bool empty() const { return manchetes_.empty(); }
