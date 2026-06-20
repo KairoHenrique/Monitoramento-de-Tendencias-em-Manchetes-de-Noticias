@@ -6,7 +6,7 @@ A cada dia, veículos de imprensa publicam milhares de manchetes, e nesse fluxo
 contínuo de texto estão escondidas as **tendências do discurso público**: quais
 assuntos dominam, quais termos estão ganhando tração ao longo dos anos e quais
 manchetes falam essencialmente da mesma coisa. Analisar esse volume "na força
-bruta" é inviável — comparar todas as manchetes entre si custaria $O(n^2)$.
+bruta" é inviável comparar todas as manchetes entre si custaria $O(n^2)$.
 
 Este projeto ataca o problema com **estruturas de dados eficientes**: um
 dicionário customizado para contagem de termos, ordenação parcial para os
@@ -132,10 +132,6 @@ flowchart TD
    Ao gravar `output.dat`, **`LeitorDados::lerMancheteOriginal`** faz *seek* no CSV
    e imprime o **título original** de cada similar (consulta continua sendo o texto
    do `.dat`).
-
-> 📌 Decisões técnicas, justificativas de otimização e notas de estudo ficam em
-> documentos Markdown **locais** (não versionados — apenas este README sobe ao
-> repositório).
 
 ## 🧪 Experimentos e Resultados
 
