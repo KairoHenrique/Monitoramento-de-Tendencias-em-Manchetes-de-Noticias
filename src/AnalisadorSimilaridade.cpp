@@ -63,8 +63,7 @@ AnalisadorSimilaridade::buscarSimilares(const CorpusManchetes& corpus,
         return {};
     }
 
-    const std::size_t tamanhoMin = (tamanhoAlvo * 7 + 9) / 10;
-    const std::size_t tamanhoMax = (tamanhoAlvo * 10) / 7;
+
 
     std::string textoAlvo;
     if (indiceExcluir >= 0) {
@@ -99,9 +98,6 @@ AnalisadorSimilaridade::buscarSimilares(const CorpusManchetes& corpus,
 
     for (const int idx : candidatos) {
         const std::size_t tamanhoCandidata = static_cast<std::size_t>(tamanhoUnico_[idx]);
-        if (tamanhoCandidata < tamanhoMin || tamanhoCandidata > tamanhoMax) {
-            continue;
-        }
 
         const int comum = intersecao[idx];
         const int uniao = static_cast<int>(tamanhoAlvo) +
