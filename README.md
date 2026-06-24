@@ -1,5 +1,7 @@
 # 📰 Monitoramento de Tendências em Manchetes de Notícias 📰
 
+![Status](https://img.shields.io/badge/status-conclu%C3%ADdo-brightgreen?style=flat-square)
+
 ## 📃 Introdução
 
 A cada dia, veículos de imprensa publicam milhares de manchetes, e nesse fluxo
