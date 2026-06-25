@@ -1,10 +1,12 @@
 # 📰 Monitoramento de Tendências em Manchetes de Notícias 📰
 
-![Status](https://img.shields.io/badge/status-conclu%C3%ADdo-brightgreen?style=flat-square)
-![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat-square&logo=c%2B%2B&logoColor=white)
-![Linux](https://img.shields.io/badge/platform-Linux-FCC624?style=flat-square&logo=linux&logoColor=black)
-![Make](https://img.shields.io/badge/build-Make-427819?style=flat-square)
-![AEDS I](https://img.shields.io/badge/AEDS%20I-CEFET--MG-8B0000?style=flat-square)
+<p align="center">
+  <img src="https://img.shields.io/badge/status-conclu%C3%ADdo-brightgreen?style=flat-square" alt="status concluído">
+  <img src="https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat-square&logo=c%2B%2B&logoColor=white" alt="C++17">
+  <img src="https://img.shields.io/badge/platform-Linux-FCC624?style=flat-square&logo=linux&logoColor=black" alt="Linux">
+  <img src="https://img.shields.io/badge/build-Make-427819?style=flat-square" alt="Make">
+  <img src="https://img.shields.io/badge/AEDS%20I-CEFET--MG-8B0000?style=flat-square" alt="AEDS I CEFET-MG">
+</p>
 
 ## 📃 Introdução
 
