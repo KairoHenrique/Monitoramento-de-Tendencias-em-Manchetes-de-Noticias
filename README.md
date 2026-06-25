@@ -1,6 +1,10 @@
 # 📰 Monitoramento de Tendências em Manchetes de Notícias 📰
 
 ![Status](https://img.shields.io/badge/status-conclu%C3%ADdo-brightgreen?style=flat-square)
+![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C?style=flat-square&logo=c%2B%2B&logoColor=white)
+![Linux](https://img.shields.io/badge/platform-Linux-FCC624?style=flat-square&logo=linux&logoColor=black)
+![Make](https://img.shields.io/badge/build-Make-427819?style=flat-square)
+![AEDS I](https://img.shields.io/badge/AEDS%20I-CEFET--MG-8B0000?style=flat-square)
 
 ## 📃 Introdução
 
@@ -343,33 +347,35 @@ impresso no terminal.
 
 Trabalho desenvolvido para a disciplina de AEDS I (CEFET-MG, Campus Divinópolis).
 
-<div align="center" style="display: flex; justify-content: space-around; flex-wrap: wrap; gap: 30px;">
-  <div align="center">
-    <a href="https://github.com/KairoHenrique">
-      <img src="https://github.com/KairoHenrique.png" width="100" height="100" style="border-radius: 50%;">
-    </a>
-    <br>
-    <a href="https://github.com/KairoHenrique"><b>Kairo Henrique<br>Ferreira Martins</b></a>
-    <br>
-    <a href="https://github.com/KairoHenrique">github.com/KairoHenrique</a>
-  </div>
-  <div align="center">
-    <a href="https://github.com/1g0rX">
-      <img src="https://github.com/1g0rX.png" width="100" height="100" style="border-radius: 50%;">
-    </a>
-    <br>
-    <a href="https://github.com/1g0rX"><b>Igor Moreira Lopes</b></a>
-    <br>
-    <a href="https://github.com/1g0rX">github.com/1g0rX</a>
-  </div>
-  <div align="center">
-    <a href="https://github.com/HeitorHenriqueZ">
-      <img src="https://github.com/HeitorHenriqueZ.png" width="100" height="100" style="border-radius: 50%;">
-    </a>
-    <br>
-    <a href="https://github.com/HeitorHenriqueZ"><b>Heitor Henrique Zonho</b></a>
-    <br>
-    <a href="https://github.com/HeitorHenriqueZ">github.com/HeitorHenriqueZ</a>
-  </div>
-</div>
+<table>
+  <tr>
+    <td align="center" width="33%">
+      <a href="https://github.com/KairoHenrique">
+        <img src="https://github.com/KairoHenrique.png" width="100" height="100" style="border-radius: 50%;" alt="Kairo Henrique">
+      </a>
+      <br>
+      <b>Kairo Henrique<br>Ferreira Martins</b>
+      <br>
+      <a href="https://github.com/KairoHenrique">github.com/KairoHenrique</a>
+    </td>
+    <td align="center" width="33%">
+      <a href="https://github.com/1g0rX">
+        <img src="https://github.com/1g0rX.png" width="100" height="100" style="border-radius: 50%;" alt="Igor Moreira Lopes">
+      </a>
+      <br>
+      <b>Igor Moreira Lopes</b>
+      <br>
+      <a href="https://github.com/1g0rX">github.com/1g0rX</a>
+    </td>
+    <td align="center" width="33%">
+      <a href="https://github.com/HeitorHenriqueZ">
+        <img src="https://github.com/HeitorHenriqueZ.png" width="100" height="100" style="border-radius: 50%;" alt="Heitor Henrique Zonho">
+      </a>
+      <br>
+      <b>Heitor Henrique Zonho</b>
+      <br>
+      <a href="https://github.com/HeitorHenriqueZ">github.com/HeitorHenriqueZ</a>
+    </td>
+  </tr>
+</table>
 
