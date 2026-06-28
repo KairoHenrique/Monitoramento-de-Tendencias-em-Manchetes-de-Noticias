@@ -22,7 +22,7 @@ bruta" é inviável comparar todas as manchetes entre si custaria $O(n^2)$.
 Este projeto ataca o problema com **estruturas de dados eficientes**: um
 dicionário customizado para contagem de termos, ordenação parcial para os
 rankings e um índice invertido para busca de similaridade direcionada. O
-resultado processa **1,24 milhão de manchetes em menos de 1 segundo**.
+resultado processa **1,24 milhão de manchetes em cerca de 1,1 segundo**.
 
 ## 📑 Descrição do projeto
 
@@ -287,7 +287,7 @@ O repositório inclui **`results/`** com saídas de exemplo (`top100_*.dat` e
 | Passo | Comando / arquivo | Resultado esperado |
 |-------|-------------------|--------------------|
 | Compilar | `make` | gera `./monitor` |
-| Rodar | `make run` | ~0,58 s total, sem erro |
+| Rodar | `make run` | ~1,10 s total, sem erro |
 | Rankings | `results/top100_frequentes.dat` | 100 linhas `Rank;Palavra;Freq` (versionado) |
 | Emergentes | `results/top100_emergentes.dat` | 100 linhas com taxa $C(p)$ (versionado) |
 | Similaridade | `results/output.dat` | 10 blocos (consulta + similares + key-words, versionado) |
@@ -332,7 +332,7 @@ make run
 
 Cada bloco traz até 10 similares com **textos distintos** (sem duplicatas),
 ordenados por Jaccard decrescente. Se não houver candidatas, aparece
-`Nenhuma manchete atingiu 70% de similaridade.`. Resumo de tempos por etapa é
+`Nenhuma manchete similar encontrada.`. Resumo de tempos por etapa é
 impresso no terminal.
 
 ## 💻 Ambiente de teste
