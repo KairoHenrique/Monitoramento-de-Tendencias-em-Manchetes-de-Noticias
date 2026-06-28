@@ -6,8 +6,6 @@
 #include "Manchete.hpp"
 #include <cstdint>
 #include <string>
-#include <unordered_map>
-#include <utility>
 #include <vector>
 
 class AnalisadorSimilaridade {
@@ -31,12 +29,6 @@ public:
                                                  const std::vector<WordId>& tokensBrutos,
                                                  int indiceExcluir = -1);
 
-    std::vector<ResultadoConsulta> analisarPorIndices(
-        const CorpusManchetes& corpus,
-        const Dicionario& dicionario,
-        const std::vector<int>& indicesAlvo,
-        const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes);
-
     std::vector<ResultadoConsulta> analisarPorTextos(
         const CorpusManchetes& corpus,
         Dicionario& dicionario,
@@ -51,12 +43,6 @@ public:
 
 private:
     void construirIndice(const CorpusManchetes& corpus);
-
-    static std::unordered_map<int, int> construirMapaIdParaPosicao(
-        const CorpusManchetes& corpus);
-
-    static int resolverPosicaoPorId(const std::unordered_map<int, int>& mapaIdParaPosicao,
-                                    int idManchete);
 
     static int encontrarPosicaoPorTokens(const CorpusManchetes& corpus,
                                          const std::vector<WordId>& tokens);

@@ -6,6 +6,7 @@
 #include <iomanip>
 #include <iostream>
 #include <queue>
+#include <unordered_map>
 #include <unordered_set>
 
 namespace {
@@ -162,26 +163,6 @@ AnalisadorSimilaridade::buscarSimilares(const CorpusManchetes& corpus,
     return similares;
 }
 
-std::unordered_map<int, int> AnalisadorSimilaridade::construirMapaIdParaPosicao(
-    const CorpusManchetes& corpus) {
-    std::unordered_map<int, int> mapa;
-    mapa.reserve(corpus.size() * 2);
-    for (int pos = 0; pos < static_cast<int>(corpus.size()); ++pos) {
-        mapa[corpus[static_cast<std::size_t>(pos)].id] = pos;
-    }
-    return mapa;
-}
-
-int AnalisadorSimilaridade::resolverPosicaoPorId(
-    const std::unordered_map<int, int>& mapaIdParaPosicao,
-    const int idManchete) {
-    const auto it = mapaIdParaPosicao.find(idManchete);
-    if (it == mapaIdParaPosicao.end()) {
-        return -1;
-    }
-    return it->second;
-}
-
 int AnalisadorSimilaridade::encontrarPosicaoPorTokens(
     const CorpusManchetes& corpus,
     const std::vector<WordId>& tokens) {
@@ -196,46 +177,6 @@ int AnalisadorSimilaridade::encontrarPosicaoPorTokens(
         }
     }
     return -1;
-}
-
-std::vector<AnalisadorSimilaridade::ResultadoConsulta>
-AnalisadorSimilaridade::analisarPorIndices(
-    const CorpusManchetes& corpus,
-    const Dicionario& dicionario,
-    const std::vector<int>& indicesAlvo,
-    const std::vector<AnalisadorFrequencia::PalavraRanking>& palavrasEmergentes) {
-    std::vector<ResultadoConsulta> resultados;
-    resultados.reserve(indicesAlvo.size());
-
-    const std::unordered_map<int, int> mapaIdParaPosicao =
-        construirMapaIdParaPosicao(corpus);
-
-    for (const int idAlvo : indicesAlvo) {
-        ResultadoConsulta resultado;
-        resultado.indiceAlvo = idAlvo;
-
-        const int posicaoAlvo = resolverPosicaoPorId(mapaIdParaPosicao, idAlvo);
-        if (posicaoAlvo < 0) {
-            resultado.textoOriginal = "ID INVALIDO";
-            resultados.push_back(std::move(resultado));
-            continue;
-        }
-
-        resultado.textoOriginal =
-            reconstruirTexto(corpus, dicionario, posicaoAlvo);
-
-        std::vector<WordId> tokens;
-        const CorpusManchetes::Span span =
-            corpus.tokens(static_cast<std::size_t>(posicaoAlvo));
-        tokens.assign(span.begin(), span.end());
-
-        resultado.similares = buscarSimilares(corpus, tokens, posicaoAlvo);
-        resultado.keyWords =
-            extrairKeyWords(corpus, dicionario, palavrasEmergentes, resultado.similares);
-        resultados.push_back(std::move(resultado));
-    }
-
-    return resultados;
 }
 
 std::vector<AnalisadorSimilaridade::ResultadoConsulta>
