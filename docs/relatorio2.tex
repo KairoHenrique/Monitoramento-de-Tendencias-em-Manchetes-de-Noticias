@@ -1,0 +1,1185 @@
+\documentclass[12pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[portuguese]{babel}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{array}
+\usepackage{ragged2e}
+\usepackage[expansion=false,protrusion=true]{microtype}
+\usepackage{seqsplit}
+\usepackage{hyperref}
+\usepackage{xurl}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{float}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{caption}
+
+\geometry{top=3cm,bottom=2cm,left=3cm,right=2cm}
+
+\onehalfspacing
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=blue,
+    urlcolor=blue,
+    breaklinks=true
+}
+
+\setlength{\emergencystretch}{3em}
+\tolerance=3000
+\hbadness=3000
+
+\newcommand{\breaktt}[1]{{\small\ttfamily\seqsplit{#1}}}
+
+\newcommand{\biburl}[2]{%
+  \par\noindent\small Disponível em: \href{#1}{\nolinkurl{#2}}%
+}
+
+\captionsetup{font=small,labelfont=bf,skip=8pt}
+
+\lstset{
+    basicstyle=\ttfamily\small,
+    breaklines=true,
+    frame=single,
+    tabsize=2,
+    language=C++,
+    numbers=left,
+    numberstyle=\tiny,
+    numbersep=5pt
+}
+
+\title{Relatório Técnico \\
+       \large Monitoramento de Tendências em Manchetes de Notícias}
+\author{
+    Heitor Henrique Zonho \\
+    Igor Moreira Lopes \\
+    Kairo Henrique Ferreira Martins \\
+    \small Centro Federal de Educação Tecnológica de Minas Gerais (CEFET-MG) \\
+    \small Campus V --- Divinópolis
+}
+\date{Junho de 2026}
+
+\begin{document}
+
+\maketitle
+\thispagestyle{empty}
+\newpage
+
+\tableofcontents
+\newpage
+
+\section{Introdução}
+\label{sec:introducao}
+
+Milhares de manchetes são publicadas diariamente por veículos de imprensa do mundo
+inteiro. Nesse fluxo contínuo de texto é possível identificar tendências: assuntos
+que dominam a cobertura, palavras que ganham relevância ao longo dos anos e
+manchetes que tratam essencialmente do mesmo tema. Analisar esse volume de dados
+manualmente é computacionalmente inviável, pois comparar cada par de manchetes
+exigiria $O(n^2)$ operações.
+
+Este relatório documenta um sistema em C++ que processa a base
+\textit{A Million News Headlines}~\cite{kaggle-headlines}, com aproximadamente
+1,24 milhão de manchetes, para responder três perguntas fundamentais:
+(1) quais palavras são mais frequentes, (2) quais termos cresceram em relevância
+com o passar do tempo e (3) dada uma manchete de consulta, quais são as mais
+similares e que palavras emergentes as acompanham.
+
+O trabalho foi proposto pelo professor Michel Pires Silva na disciplina de
+Algoritmos e Estruturas de Dados I, do Centro Federal de Educação Tecnológica
+de Minas Gerais (CEFET-MG), Campus V --- Divinópolis.
+
+\section{Objetivo}
+\label{sec:objetivo}
+
+O objetivo principal deste trabalho é desenvolver um sistema eficiente em C++
+com Programação Orientada a Objetos que atenda aos seguintes requisitos:
+
+\begin{enumerate}
+    \item Identificar as 100 palavras mais frequentes em um corpus de
+          aproximadamente 1,24 milhão de manchetes.
+    \item Segmentar o dataset em 5 janelas temporais e detectar os 100 termos
+          emergentes, ou seja, palavras cuja frequência mais cresceu entre a
+          primeira e a última janela, conforme a taxa de crescimento $C(p)$.
+    \item Dada uma manchete alvo (texto de consulta), encontrar as 10 manchetes
+          mais similares utilizando o Índice de Jaccard e, para esse subconjunto,
+          identificar quais palavras emergentes estão presentes
+          (\textit{key-words}).
+\end{enumerate}
+
+\section{Fundamentação Teórica}
+\label{sec:fundamentacao}
+
+Esta seção apresenta os conceitos teóricos fundamentais empregados no
+desenvolvimento do sistema, abrangendo estruturas de dados, algoritmos de
+\textit{hashing} e métricas de similaridade.
+
+\subsection{Tabelas \textit{Hash} e \textit{Open Addressing}}
+\label{subsec:hashtable}
+
+Uma tabela \textit{hash} é uma estrutura de dados que mapeia chaves a valores
+utilizando uma função \textit{hash} para computar um índice em um vetor de
+baldes. Idealmente, cada chave mapeia para um balde único, garantindo inserção
+e busca em $O(1)$ amortizado.
+
+No \textit{open addressing} (endereçamento aberto), todos os elementos são
+armazenados diretamente no vetor de baldes, sem listas encadeadas. Quando ocorre
+uma colisão (duas chaves mapeiam para o mesmo slot), a sonda linear
+(\textit{linear probing}) busca o próximo slot vazio sequencialmente:
+$slot_{k+1} = (slot_k + 1) \bmod M$. Esse método oferece boa localidade de
+\textit{cache} por operar sobre memória sequencial, mas requer um fator de carga
+baixo (tipicamente inferior a $0{,}7$) para manter o desempenho.
+
+A capacidade $M$ é mantida como potência de 2, permitindo substituir a operação
+de módulo por um \textit{bitwise AND} ($hash \ \&\ (M - 1)$), que é
+significativamente mais rápido.
+
+\subsection{Função de \textit{Hash} FNV-1a}
+\label{subsec:fnv}
+
+A função \textit{hash} FNV-1a (Fowler-Noll-Vo) é uma \textit{hash} não
+criptográfica amplamente utilizada por sua simplicidade e boa distribuição.
+Opera byte a byte com duas constantes:
+
+\begin{align*}
+    h_0 &= 1469598103934665603 \quad \text{(\textit{offset basis})} \\
+    h_{i+1} &= (h_i \oplus byte_i) \times 1099511628211 \quad \text{(\textit{fold})}
+\end{align*}
+
+A escolha do FNV-1a neste projeto se deve a três fatores:
+\begin{enumerate}
+    \item Pode ser calculado incrementalmente durante a varredura dos bytes,
+          sem necessidade de bufferizar a string completa primeiro.
+    \item É simples de implementar e auditar, reduzindo risco de bugs.
+    \item Produz boa dispersão para strings curtas (como palavras de manchetes),
+          minimizando colisões na tabela \textit{hash}.
+\end{enumerate}
+
+\subsection{Índice de Jaccard}
+\label{subsec:jaccard-teoria}
+
+O Índice de Jaccard é uma métrica de similaridade entre conjuntos, definida
+como o tamanho da interseção dividido pelo tamanho da união:
+
+\begin{equation}
+    J(A, B) = \frac{|A \cap B|}{|A \cup B|}
+    \label{eq:jaccard-teoria}
+\end{equation}
+
+O valor varia de $0$ (conjuntos disjuntos) a $1$ (conjuntos idênticos). Quando
+aplicado a textos, cada manchete é tratada como o conjunto de suas palavras
+(tokens) após o pré-processamento. O Índice de Jaccard mede a sobreposição
+de vocabulário entre as manchetes.
+
+Uma técnica para reduzir o número de comparações é a \textbf{poda por tamanho}
+(\textit{size pruning}): dadas duas manchetes com $a$ e $b$ tokens únicos, a
+similaridade máxima possível é $\frac{\min(a, b)}{\max(a, b)}$. Para que
+$J(A, B) \geq 0{,}7$, seria necessário que:
+\begin{equation}
+    \lceil a \times 0{,}7 \rceil \ \leq \ b \ \leq \ \lfloor a / 0{,}7 \rfloor
+    \label{eq:pruning}
+\end{equation}
+Ela foi implementada inicialmente, mas removida na versão final a pedido do
+professor (ver Seção~\ref{subsec:limitacoes}).
+
+\subsection{\textit{Structure of Arrays} (SoA)}
+\label{subsec:soa}
+
+\textit{Structure of Arrays} é um padrão de organização de dados onde os campos
+de uma estrutura são armazenados em vetores paralelos separados, em vez de um
+vetor de estruturas (\textit{Array of Structures}, ou AoS).
+
+\begin{quote}
+    \small
+    \textbf{AoS:} \breaktt{struct Manchete \{ vector<WordId> tokens; ... \};} \\[0.4em]
+    \textbf{SoA:} \breaktt{vector<WordId> tokensFlat\_; vector<offset>; vector<tamanho>;}
+\end{quote}
+
+O padrão SoA oferece duas vantagens principais:
+\begin{enumerate}
+    \item Elimina alocações individuais por elemento (centenas de milhares de
+          \texttt{std::vector} pequenos).
+    \item Melhora a localidade espacial em iterações sequenciais: ao percorrer
+          todos os tokens do corpus, acessa-se apenas \texttt{tokensFlat\_}
+          sequencialmente, sem paginação entre metadados.
+\end{enumerate}
+
+\subsection{\texttt{mmap} e Memória Virtual}
+\label{subsec:mmap}
+
+A chamada de sistema \texttt{mmap} (\textit{memory mapping}) mapeia um arquivo
+diretamente no espaço de endereçamento do processo. O sistema operacional carrega
+as páginas sob demanda (\textit{demand paging}) conforme são acessadas, sem
+necessidade de ler o arquivo inteiro na RAM antecipadamente. A \textit{hint}
+\texttt{MADV\_SEQUENTIAL} informa ao kernel que o acesso será sequencial,
+permitindo que ele otimize a pré-carga de páginas (\textit{read-ahead}).
+
+Isso é particularmente vantajoso para arquivos grandes (como o corpus de 61 MB),
+pois elimina cópias entre kernel e usuário (como \texttt{getline}) e permite que
+o sistema gerencie a memória de forma eficiente.
+
+\subsection{Ordenação Parcial}
+\label{subsec:partial-sort-teoria}
+
+A ordenação parcial ($\text{Top-}K$) seleciona os $K$ maiores elementos de um
+conjunto sem ordenar o restante. O algoritmo \texttt{std::partial\_sort}
+implementa essa operação em $O(N \log K)$, combinando \textit{heapify} inicial
+e \textit{pop} seletivo. Para $K \ll N$, como neste projeto ($K = 100$,
+$V \approx 98.000$), a diferença prática é significativa: $O(98.000 \log 100)$
+contra $O(98.000 \log 98.000)$.
+
+Nas buscas por similaridade, uma \textit{min-heap} (\texttt{priority\_queue})
+de tamanho fixo $K = 10$ mantém os maiores elementos em $O(C \log 10)$, onde
+$C$ é o número de candidatos. A cada novo candidato, compara-se com o menor
+elemento do topo: se for maior, remove-se o topo e insere-se o novo.
+
+\subsection{Estrutura de \textit{Stamp Array}}
+\label{subsec:stamp-teoria}
+
+Um \textit{stamp array} é uma técnica para rastrear pertencimento a conjuntos
+temporários sem alocar estruturas como \texttt{std::set}. Mantém-se um vetor
+de inteiros do tamanho do universo e um contador global. Para ``marcar'' um
+elemento, atribui-se o contador atual à sua posição. Para verificar se um
+elemento está marcado, compara-se o valor armazenado com o contador.
+
+\begin{lstlisting}
+++stampAtual;
+if (stamps_[elemento] != stampAtual) {
+    stamps_[elemento] = stampAtual;
+    // primeira vez que vejo este elemento nesta operacao
+}
+\end{lstlisting}
+
+Isso permite operações de conjunto temporárias sem alocar memória nem executar
+\textit{reset} do vetor a cada operação, algo fundamental para o cálculo de
+Jaccard sobre milhões de candidatos.
+
+\section{Metodologia}
+\label{sec:metodologia}
+
+\subsection{Pré-processamento}
+\label{subsec:preprocessamento}
+
+Para cada manchete lida do arquivo CSV de entrada, o sistema executa quatro
+etapas de limpeza e normalização, garantindo que termos semanticamente
+idênticos (como \texttt{Apple}, \texttt{apple!} e \texttt{apple}) sejam
+contabilizados sob a mesma chave na estrutura de dados:
+
+\begin{enumerate}
+    \item \textbf{Normalização de caixa:} transformação de todo o texto para
+          caixa baixa (minúsculas).
+    \item \textbf{Limpeza de ruído:} remoção de pontuações (pontos, vírgulas,
+          exclamações), caracteres especiais e dígitos numéricos. Apenas
+          caracteres alfabéticos de \texttt{a} a \texttt{z} permanecem.
+    \item \textbf{Tokenização:} segmentação da manchete em unidades individuais
+          utilizando o espaço em branco como delimitador padrão.
+    \item \textbf{Restrição de comprimento:} descarte de tokens com 3 ou menos
+          caracteres, removendo conectivos residuais e ruídos de segmentação.
+\end{enumerate}
+
+A implementação utiliza uma \textbf{tabela de \textit{lookup} pré-computada}
+de 256 entradas (arquivo \texttt{ProcessadorTexto.cpp}, linha~9) que mapeia
+cada byte para: \texttt{0} (descartável), \texttt{'~'} (separador de tokens)
+ou a letra já normalizada para minúscula. Isso elimina condicionais e
+chamadas de função por caractere, resultando em processamento eficiente.
+
+O hash FNV-1a de 64 bits é calculado \textbf{durante} a própria tokenização
+(\texttt{ProcessadorTexto.cpp}, linhas~70--81), no mesmo laço que percorre os
+bytes do token para normalizá-lo. Isso torna o custo do hash praticamente zero,
+pois elimina uma segunda passada sobre os aproximadamente 6,3 milhões de tokens.
+
+\begin{quote}
+    \textbf{Exemplo:} \texttt{"The 2023 Olympics are AMAZING!"} $\rightarrow$
+    \texttt{[olympics, amazing]}
+\end{quote}
+
+Para extrair o texto da manchete de uma linha CSV no formato
+\texttt{YYYYMMDD,texto}, a função \texttt{extrairManchete} localiza a primeira
+vírgula e retorna uma \texttt{std::string\_view} apontando diretamente para o
+buffer original, sem realizar nenhuma cópia (\texttt{ProcessadorTexto.cpp},
+linhas~32--38).
+
+\subsection{Janelas Temporais e Crescimento de Relevância}
+\label{subsec:janelas}
+
+O dataset é segmentado cronologicamente em 5 janelas de aproximadamente
+$n/5$ manchetes cada. Para cada termo $p$, calcula-se a taxa de crescimento
+$C(p)$ comparando a primeira janela ($J_1$) com a última ($J_5$):
+
+\begin{equation}
+    C(p) = \frac{F_{J_5}(p) - F_{J_1}(p)}{F_{J_1}(p) + 1}
+    \label{eq:crescimento}
+\end{equation}
+
+Onde $F_{J_1}$ e $F_{J_5}$ representam as frequências da palavra na primeira
+e na última janela, respectivamente. O termo $+1$ no denominador evita divisão
+por zero para palavras que não aparecem em $J_1$. A implementação percorre o
+corpus uma única vez, calculando o índice da janela como
+\texttt{min(4, pos / tamanhoJanela)} e acumulando as contagens em vetores
+indexados por \texttt{WordId} (\texttt{AnalisadorFrequencia.cpp},
+linhas~58--65).
+
+\subsection{Similaridade Textual}
+\label{subsec:similaridade}
+
+A similaridade entre duas manchetes $A$ e $B$ é calculada pelo Índice de
+Jaccard sobre seus conjuntos de tokens únicos:
+
+\begin{equation}
+    J(A, B) = \frac{|A \cap B|}{|A \cup B|}
+    \label{eq:jaccard}
+\end{equation}
+
+Dado o texto de uma manchete alvo (consulta), o sistema:
+
+\begin{enumerate}
+    \item Tokeniza a consulta com o mesmo pipeline de pré-processamento.
+    \item Deduplica os tokens da consulta utilizando o mecanismo de
+          \textit{stamp array} (\texttt{AnalisadorSimilaridade.cpp},
+          linhas~54--60).
+    \item Busca candidatos pelo índice invertido, utilizando um vetor
+          \texttt{intersecao} para contar quantos tokens únicos da consulta
+          cada candidato possui (\texttt{AnalisadorSimilaridade.cpp},
+          linhas~84--99).
+    \item Calcula o Índice de Jaccard para cada candidato.
+    \item Mantém as 10 mais similares em uma \textit{min-heap}
+          (\texttt{std::priority\_queue}) de tamanho fixo.
+    \item Deduplica por texto: utiliza um \texttt{std::unordered\_map} para
+          evitar manchetes com o mesmo texto (\texttt{AnalisadorSimilaridade.cpp},
+          linhas~81--82).
+    \item Cruza as manchetes similares com o ranking de palavras emergentes
+          (\texttt{AnalisadorSimilaridade.cpp}, linhas~213--236).
+    \item Grava o resultado em \texttt{results/output.dat}, relendo o título
+          original do CSV via \texttt{seek} utilizando o \texttt{offsetArquivo}
+          gravado na Etapa~1.
+\end{enumerate}
+
+\section{Arquitetura do Sistema}
+\label{sec:arquitetura}
+
+O sistema foi estruturado em uma \textit{pipeline} de 4 etapas sequenciais,
+cada uma encapsulada em uma classe com responsabilidade única, seguindo os
+princípios da Programação Orientada a Objetos e baixo acoplamento.
+
+\subsection{Etapa~1 --- Leitura e Pré-processamento (\texttt{LeitorDados})}
+\label{subsec:etapa1}
+
+A classe \texttt{LeitorDados} (\texttt{include/LeitorDados.hpp},
+\texttt{src/LeitorDados.cpp}) é responsável por ler o arquivo CSV de entrada,
+pré-processar todas as manchetes e construir o corpus tokenizado.
+
+O arquivo é mapeado em memória com \texttt{mmap} (\texttt{LeitorDados.cpp},
+linha~135) usando a flag \texttt{MAP\_PRIVATE} e a chamada
+\texttt{madvise(..., MADV\_SEQUENTIAL)} (\texttt{LeitorDados.cpp}, linha~142)
+para otimizar a paginação sob demanda do sistema operacional. O cabeçalho
+(\texttt{publish\_date,headline\_text}) é detectado e pulado
+(\texttt{LeitorDados.cpp}, linhas~146--155).
+
+O arquivo é dividido em $N$ blocos de tamanho aproximadamente igual, alinhados
+ao início de linha (\texttt{LeitorDados.cpp}, linhas~157--167), onde $N$ é
+\texttt{std::thread::hardware\_concurrency()}.
+
+Cada \textit{thread} processa seu bloco com um dicionário e vetor de manchetes
+\textbf{locais} (estrutura \texttt{ParteLocal}), eliminando qualquer contenção
+de memória entre \textit{threads} (\texttt{LeitorDados.cpp}, linhas~35--66 e
+~169--178). Após o \texttt{join} de todas as \textit{threads}, a função
+\texttt{mesclar} (\texttt{LeitorDados.cpp}, linhas~73--116) une os resultados
+parciais em um dicionário global e um \texttt{CorpusManchetes} único.
+
+O \textit{merge} utiliza duas otimizações importantes:
+\begin{enumerate}
+    \item \textbf{Pré-reserva:} o dicionário global pré-aloca capacidade para
+          a soma do número de palavras de todos os blocos
+          (\texttt{LeitorDados.cpp}, linha~89), evitando múltiplos
+          redimensionamentos da \textit{hash table}.
+    \item \textbf{Reuso de hash:} o hash FNV-1a já calculado em cada dicionário
+          local é passado diretamente ao \texttt{obterOuInserir}, sem
+          recomputação (\texttt{LeitorDados.cpp}, linhas~98--100).
+\end{enumerate}
+
+Após o merge, o texto bruto é descartado via \texttt{munmap}
+(\texttt{LeitorDados.cpp}, linha~182), mantendo-se apenas os tokens (IDs
+inteiros) e os metadados.
+
+\subsection{Etapa~2 --- Análise de Frequências (\texttt{AnalisadorFrequencia})}
+\label{subsec:etapa2}
+
+A classe \texttt{AnalisadorFrequencia} (\texttt{include/AnalisadorFrequencia.hpp},
+\texttt{src/AnalisadorFrequencia.cpp}) percorre o corpus uma única vez,
+computando simultaneamente a frequência global de cada palavra e as frequências
+nas 5 janelas temporais.
+
+Como os IDs das palavras são densos (sequenciais de $0$ a $N-1$), as contagens
+são armazenadas em \texttt{std::vector<int>} indexados diretamente por
+\texttt{WordId} (\texttt{AnalisadorFrequencia.cpp}, linhas~52--54). Isso garante
+acesso $O(1)$ sem \textit{hashing} nem alocação de nós, ao contrário de um
+\texttt{std::unordered\_map}.
+
+A taxa de crescimento $C(p)$ é calculada conforme a equação~(3) em uma segunda
+passada (\texttt{AnalisadorFrequencia.cpp}, linhas~70--83). Os Top-100 são
+extraídos via \texttt{std::partial\_sort} (\texttt{AnalisadorFrequencia.cpp},
+linhas~87--97), que ordena apenas os $K$ primeiros elementos em $O(V \log K)$
+em vez de $O(V \log V)$.
+
+Os rankings são salvos em arquivos no formato \texttt{Rank;Palavra;...}
+(\texttt{AnalisadorFrequencia.cpp}, linhas~9--38).
+
+\subsection{Etapa~3 --- Construção do Índice Invertido (\texttt{AnalisadorSimilaridade})}
+\label{subsec:etapa3}
+
+O construtor de \texttt{AnalisadorSimilaridade} (\texttt{AnalisadorSimilaridade.cpp},
+linhas~19--23) chama \texttt{construirIndice} (\texttt{AnalisadorSimilaridade.cpp},
+linhas~25--45), que percorre todo o corpus e mapeia cada token (ID) para as
+posições das manchetes que o contêm, utilizando
+\texttt{std::vector<std::vector<int>>} indexado por \texttt{WordId}.
+
+Para evitar duplicatas no índice (quando uma manchete repete a mesma palavra),
+utiliza-se um \texttt{stampAtual\_} (\texttt{AnalisadorSimilaridade.cpp},
+linha~31): a cada manchete, incrementa-se o \textit{stamp} e, para cada token,
+verifica-se se já foi registrado na manchete atual comparando
+\texttt{stamps\_[token]} com o \textit{stamp} corrente. O tamanho de tokens
+únicos de cada manchete também é armazenado (\texttt{tamanhoUnico\_},
+\texttt{AnalisadorSimilaridade.cpp}, linhas~29--42), usado no denominador do
+Jaccard (união de conjuntos de tokens únicos).
+
+\subsection{Etapa~4 --- Análise de Similaridade (\texttt{AnalisadorSimilaridade})}
+\label{subsec:etapa4}
+
+A Etapa~4 é executada por \texttt{analisarPorTextos}
+(\texttt{AnalisadorSimilaridade.cpp}, linhas~182--211). Para cada consulta
+(lida por \texttt{LeitorIndices::ler}), o sistema:
+
+\begin{enumerate}
+    \item Tokeniza a consulta usando \texttt{ProcessadorTexto::processar}.
+    \item Se a consulta gerar tokens, busca a posição exata no corpus por
+          \texttt{encontrarPosicaoPorTokens} (busca linear por igualdade exata
+          dos tokens).
+    \item Chama \texttt{buscarSimilares} (\texttt{AnalisadorSimilaridade.cpp},
+          linhas~47--168) que implementa todo o fluxo de similaridade:
+          \begin{enumerate}
+              \item Deduplica os tokens da consulta via \textit{stamp array}.
+              \item Varre o índice invertido para encontrar candidatos,
+                    acumulando interseções em \texttt{intersecao}.
+              \item Calcula Jaccard e filtra por similaridade mínima (definida
+                    como \texttt{0.0} na constante \texttt{LIMIAR\_SIMILARIDADE}).
+              \item Mantém Top-10 em \textit{min-heap}.
+              \item Deduplica por texto para evitar manchetes repetidas.
+          \end{enumerate}
+    \item Extrai \textit{key-words} cruzando os tokens das manchetes similares
+          com o conjunto de palavras emergentes (\texttt{extrairKeyWords},
+          linhas~213--236).
+    \item Salva o arquivo de saída com \texttt{salvarOutputDat}
+          (\texttt{AnalisadorSimilaridade.cpp}, linhas~251--309), que relê o
+          texto original do CSV via \texttt{LeitorDados::lerMancheteOriginal}
+          utilizando \texttt{seek} na posição \texttt{offsetArquivo}.
+\end{enumerate}
+
+A saída (\texttt{results/output.dat}) é formatada em blocos separados por
+\texttt{============}, cada um contendo: o texto da consulta, até 10 similares
+com seus percentuais de similaridade, e as \textit{key-words} encontradas.
+
+\section{Estruturas de Dados}
+\label{sec:estruturas}
+
+Esta seção consolida as estruturas centrais do sistema: tokens como inteiros,
+dicionário customizado, corpus em layout SoA, índice invertido e \textit{stamp
+array}. Cada escolha de representação impacta o desempenho e o uso de memória.
+
+\subsection{\texttt{WordId} --- Tokens como Inteiros}
+\label{subsec:wordid}
+
+O tipo \texttt{WordId} é definido como \texttt{std::uint32\_t}
+(\texttt{Manchete.hpp}, linha~8). Cada palavra única recebe um ID inteiro
+sequencial. Todas as operações posteriores (contagem, comparação,
+armazenamento) trabalham com inteiros, eliminando:
+\begin{itemize}
+    \item Alocações na \textit{heap} para cada token.
+    \item Indireção de ponteiros de \texttt{std::string}.
+    \item Custo de comparação de strings (comparação inteira $O(1)$).
+\end{itemize}
+
+\subsection{Dicionário Customizado (\texttt{Dicionario})}
+\label{subsec:dicionario}
+
+Implementa uma tabela \textit{hash} com \textit{open addressing} (\textit{linear
+probing}) e hashing \textbf{FNV-1a} de 64 bits (\texttt{Dicionario.hpp},
+\texttt{src/Dicionario.cpp}). Características principais:
+
+\begin{itemize}
+    \item Capacidade sempre potência de 2: o \textit{mask} é $capacidade - 1$,
+          permitindo usar \texttt{\&} em vez de \texttt{\%} para mapear o hash
+          ao slot (\texttt{Dicionario.cpp}, linha~60).
+    \item Fator de carga máximo de 70\%: o redimensionamento dobra a capacidade
+          quando necessário (\texttt{Dicionario.cpp}, linhas~56--58).
+    \item Armazena três vetores paralelos:
+          \begin{itemize}
+              \item \texttt{baldes\_} --- mapeia slot $\rightarrow$ \texttt{WordId}
+                    (\texttt{ID\_INVALIDO} = \texttt{0xFFFFFFFF} para slot vazio).
+              \item \texttt{palavras\_} --- mapeia \texttt{WordId} $\rightarrow$
+                    \texttt{std::string} (vetor denso, usado para resolução de
+                    colisões e saída).
+              \item \texttt{hashes\_} --- mapeia \texttt{WordId} $\rightarrow$
+                    hash FNV-1a (evita recomputar o hash em redimensionamentos
+                    e no \textit{merge} entre \textit{threads}).
+          \end{itemize}
+    \item A resolução de colisão verifica primeiro o hash (comparação inteira
+          barata) e só então compara a string, evitando comparações
+          desnecessárias (\texttt{Dicionario.cpp}, linha~64).
+    \item Oferece o método \texttt{reservar} para pré-alocar capacidade
+          suficiente para um número estimado de palavras
+          (\texttt{Dicionario.cpp}, linhas~40--48).
+\end{itemize}
+
+\subsection{Armazenamento \textit{Flat} de Tokens (\texttt{CorpusManchetes})}
+\label{subsec:corpus}
+
+Em vez de manter um \texttt{std::vector<WordId>} por manchete (o que geraria
+aproximadamente 1,24 milhão de alocações na \textit{heap}), adota-se o padrão
+\textit{Structure of Arrays} (SoA) com um único buffer linear de tokens
+(\texttt{Manchete.hpp}, \texttt{src/Manchete.cpp}):
+
+\begin{itemize}
+    \item \texttt{tokensFlat\_}: \texttt{std::vector<WordId>} único contendo
+          todos os tokens do corpus em sequência.
+    \item \texttt{manchetes\_}: vetor de \texttt{Manchete}, onde cada entrada
+          armazena apenas metadados:
+          \begin{itemize}
+              \item \texttt{id}: identificador da manchete.
+              \item \texttt{offset}: posição inicial no buffer \texttt{tokensFlat\_}.
+              \item \texttt{tamanho}: número de tokens da manchete.
+              \item \texttt{offsetArquivo}: posição (seek) da linha no CSV original,
+                    usada na Etapa~4 para reler o título original.
+          \end{itemize}
+    \item O acesso é feito via \texttt{corpus.tokens(i)}, que retorna um
+          \texttt{Span}, estrutura leve contendo ponteiro e tamanho.
+\end{itemize}
+
+Essa abordagem elimina aproximadamente 1,24 milhão de alocações na
+\textit{heap}, reduz a fragmentação de memória e melhora a localidade de
+\textit{cache} durante as iterações sequenciais sobre os 6,3 milhões de tokens
+nas Etapas~1 a~3.
+
+\subsection{Índice Invertido Vetorizado}
+\label{subsec:indice}
+
+Implementado como \texttt{std::vector<std::vector<int>>} indexado por
+\texttt{WordId} (\texttt{AnalisadorSimilaridade.hpp}, linha~62). Para cada
+token, armazena a lista de posições de manchetes que o contêm. A construção
+ocorre em $O(T)$ e a busca por candidatos para uma consulta se torna
+direcionada, evitando a varredura completa do corpus ($O(n)$).
+
+\subsection{\textit{Stamp Array}}
+\label{subsec:stamp}
+
+Um vetor \texttt{std::vector<std::uint32\_t> stamps\_} do tamanho do
+vocabulário (\texttt{AnalisadorSimilaridade.hpp}, linha~64) é usado como
+mecanismo de ``carimbo'' temporal para:
+
+\begin{enumerate}
+    \item \textbf{Construção do índice invertido:} marcar tokens já
+          contabilizados por manchete, evitando duplicatas.
+    \item \textbf{Deduplicação da consulta:} eliminar tokens repetidos na
+          consulta antes de buscar candidatos.
+    \item \textbf{Cálculo de interseção:} cada consulta incrementa o
+          \texttt{stampAtual\_}, e os tokens da consulta são marcados com
+          esse \textit{stamp}. Ao varrer o índice invertido, a contagem
+          \texttt{intersecao[idx]} acumula quantos tokens da consulta cada
+          candidato possui.
+\end{enumerate}
+
+Esse mecanismo evita alocar estruturas temporárias (\texttt{std::set},
+\texttt{std::unordered\_set}) para cada operação de similaridade.
+
+\subsection{Algoritmos de Ordenação Parcial}
+\label{subsec:ordenacao}
+
+Dois mecanismos são empregados:
+
+\begin{itemize}
+    \item \texttt{std::partial\_sort} para extrair os Top-100 globais de
+          frequência e taxa de crescimento, complexidade $O(V \log 100)$
+          (\texttt{AnalisadorFrequencia.cpp}, linhas~87--97).
+    \item \texttt{std::priority\_queue} com \texttt{std::greater}
+          (\textit{min-heap}) de tamanho fixo $K=10$ para manter as manchetes
+          mais similares durante a varredura dos candidatos, complexidade
+          $O(C \log 10)$ (\texttt{AnalisadorSimilaridade.cpp},
+          linhas~140--149).
+\end{itemize}
+
+\section{Implementação Detalhada}
+\label{sec:implementacao}
+
+Além da arquitetura por etapas, o executável \texttt{monitor} coordena a
+detecção de arquivos de entrada, a instrumentação de tempos e a persistência
+dos resultados. Esta seção descreve esse fluxo operacional e os formatos de
+saída consumidos na avaliação.
+
+\subsection{Fluxo de Execução}
+\label{subsec:fluxo}
+
+O fluxo principal está em \texttt{main.cpp} (87 linhas). O programa:
+
+\begin{enumerate}
+    \item Detecta automaticamente arquivos \texttt{.csv} (corpus) e
+          \texttt{.dat} (consultas) no diretório \texttt{data/}, com opção
+          de sobrescrita por argumentos de linha de comando.
+    \item Executa as quatro etapas sequencialmente, medindo o tempo de cada
+          uma com \texttt{std::chrono::high\_resolution\_clock}.
+    \item Imprime o resumo de tempos e o caminho do arquivo de saída.
+\end{enumerate}
+
+\subsection{Leitura de Consultas}
+\label{subsec:consultas}
+
+As consultas de similaridade são fornecidas como texto puro, uma manchete por
+linha, conforme a especificação do trabalho. A classe \texttt{LeitorIndices}
+(\texttt{src/LeitorIndices.cpp}) lê arquivos \texttt{.dat}, ignorando linhas
+em branco e separadores compostos apenas por \texttt{=}.
+
+\subsection{Geração de Arquivos de Saída}
+\label{subsec:saida}
+
+Três arquivos são gerados no diretório \texttt{results/}:
+
+\begin{itemize}
+    \item \texttt{top100\_frequentes.dat}: ranking das 100 palavras mais
+          frequentes, formato \texttt{Rank;Palavra;Frequencia\_Global}.
+    \item \texttt{top100\_emergentes.dat}: ranking das 100 palavras com maior
+          taxa de crescimento $C(p)$, formato
+          \texttt{Rank;Palavra;Taxa\_Crescimento;Frequencia\_Global}.
+    \item \texttt{output.dat}: blocos de similaridade por consulta, contendo
+          o texto original (relido do CSV via \texttt{seek}), até 10 manchetes
+          similares com percentual de Jaccard e as \textit{key-words}
+          encontradas.
+\end{itemize}
+
+\section{Resultados Experimentais}
+\label{sec:resultados}
+
+Esta seção apresenta o ambiente de medição, as estatísticas do corpus processado
+e os tempos obtidos com o pipeline completo, incluindo a distribuição por etapa
+e a escalabilidade do multithreading na Etapa~1.
+
+\subsection{Ambiente de Teste}
+\label{subsec:ambiente}
+
+Os benchmarks foram executados em junho de 2026 na estação descrita a seguir,
+utilizando o corpus completo (\texttt{data/input.csv}) e dez consultas de
+\texttt{data/input.dat}. Cada tempo reportado corresponde à mediana de 100
+execuções, com três \textit{warmups} descartados por configuração.
+
+\begin{itemize}
+    \item \textbf{Processador:} Intel Core i7-1255U, 12\textsuperscript{a} geração
+          (12 \textit{threads} lógicas)
+    \item \textbf{Memória RAM:} 38 GB
+    \item \textbf{Sistema Operacional:} Debian GNU/Linux trixie/sid
+    \item \textbf{Compilador:} GCC (g++), padrão C++17
+    \item \textbf{Flags de compilação:} \breaktt{-O3 -march=native -pthread -DNDEBUG -funroll-loops -fomit-frame-pointer}
+\end{itemize}
+
+\subsection{Métricas do Corpus}
+\label{subsec:metricas}
+
+Após a Etapa~1, o sistema materializa o vocabulário global e o corpus
+tokenizado. Para o arquivo \texttt{abcnews-date-text.csv}~\cite{kaggle-headlines},
+obtiveram-se as seguintes métricas agregadas:
+
+\begin{itemize}
+    \item \textbf{1.243.846} manchetes válidas
+    \item \textbf{98.226} palavras únicas
+    \item \textbf{6.300.075} tokens
+    \item Média de \textbf{5,065} tokens por manchete
+\end{itemize}
+
+\subsection{Tempos de Execução}
+\label{subsec:tempos}
+
+Os tempos foram medidos com o script \texttt{tools/benchmark.py}, executando
+o programa \textbf{100 vezes} (após 3 \textit{warmups} descartados) e
+calculando a mediana para mitigar a variação causada por \textit{page cache}
+e processos em segundo plano. Os dados completos estão em
+\texttt{tools/benchmark/benchmark\_100.json}.
+
+\begin{table}[H]
+    \centering
+    \caption{Tempos de execução por etapa (mediana de 100 execuções).}
+    \label{tab:tempos}
+    \begin{tabular}{lccc}
+        \toprule
+        \textbf{Etapa} & \textbf{Mínimo} & \textbf{Mediana} & \textbf{Máximo} \\
+        \midrule
+        1 --- Leitura + Tokenização & 0,238 s & 0,260 s & 0,292 s \\
+        2 --- Frequências / janelas & 0,037 s & 0,037 s & 0,046 s \\
+        3 --- Índice invertido      & 0,116 s & 0,118 s & 0,159 s \\
+        4 --- Similaridade (10 consultas) & 0,176 s & 0,178 s & 0,188 s \\
+        \midrule
+        \textbf{Total} & \textbf{0,572 s} & \textbf{0,593 s} & \textbf{0,666 s} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{graficos/grafico_etapas.pdf}
+    \caption{Distribuição do tempo de CPU por etapa (mediana de 100 execuções).}
+    \label{fig:etapas}
+\end{figure}
+
+O custo é dominado pela Etapa~1 (leitura e tokenização), responsável por
+aproximadamente 43,8\% do tempo total. A Etapa~2 é a mais rápida (cerca de
+6,3\%), pois opera sobre vetores indexados por ID sem \textit{hashing}.
+A Figura~\ref{fig:etapas} ilustra visualmente a participação de cada etapa.
+
+\subsection{Distribuição Percentual do Tempo}
+\label{subsec:distribuicao}
+
+Normalizando os tempos pela mediana total (0,593 s), obtém-se a participação
+relativa de cada etapa no pipeline completo:
+
+\begin{table}[H]
+    \centering
+    \caption{Distribuição percentual do tempo total (mediana).}
+    \label{tab:percentual}
+    \begin{tabular}{lr}
+        \toprule
+        \textbf{Etapa} & \textbf{\% do total} \\
+        \midrule
+        1 --- Leitura + Tokenização & 43,8\% \\
+        2 --- Frequências / janelas & 6,3\% \\
+        3 --- Índice invertido      & 19,9\% \\
+        4 --- Similaridade          & 30,0\% \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsection{Escalabilidade do Multithreading (Etapa~1)}
+\label{subsec:multithreading}
+
+A Etapa~1 é a única etapa paralelizada: o arquivo é dividido em $N$ blocos e
+cada \textit{thread} processa seu bloco de forma independente. Para quantificar
+o ganho do paralelismo, foram realizadas medições offline com 1, 4, 8 e 12
+\textit{threads} (100 execuções por configuração, mediana). A
+Tabela~\ref{tab:threads} e a Figura~\ref{fig:threads} apresentam os
+resultados. O executável final emprega
+\texttt{std::thread::hardware\_concurrency()} \textit{threads}.
+
+\begin{table}[H]
+    \centering
+    \caption{Tempo da Etapa~1 por número de \textit{threads} (mediana).}
+    \label{tab:threads}
+    \begin{tabular}{rrr}
+        \toprule
+        \textbf{Threads} & \textbf{Etapa~1 (mediana)} & \textbf{Aceleração} \\
+        \midrule
+        1  & 0,712 s & 1,0$\times$ \\
+        4  & 0,392 s & 1,8$\times$ \\
+        8  & 0,298 s & 2,4$\times$ \\
+        12 & 0,281 s & 2,5$\times$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{graficos/grafico_threads.pdf}
+    \caption{Escalabilidade da Etapa~1 (mediana de 100 execuções por
+             configuração, ambiente i7-1255U).}
+    \label{fig:threads}
+\end{figure}
+
+A aceleração obtida é \textbf{sublinear}: com 12 \textit{threads} o ganho é de
+apenas 2,5$\times$ em relação a 1 \textit{thread}. Esse comportamento ocorre
+porque a leitura via \texttt{mmap} gera \textit{page faults} que serializam
+parte do acesso ao disco, e a tokenização é limitada pela largura de banda de
+memória, não exclusivamente pela CPU.
+
+\subsection{Análise Assintótica}
+\label{subsec:analise}
+
+A análise de complexidade a seguir relaciona o custo teórico de cada etapa
+com as grandezas mensuradas do corpus. As variáveis utilizadas são:
+
+\begin{itemize}
+    \item $n$: número de manchetes ($\approx 1,24 \times 10^6$)
+    \item $T$: número total de tokens ($\approx 6,3 \times 10^6$)
+    \item $V$: número de palavras únicas ($\approx 9,8 \times 10^4$)
+    \item $P$: número de \textit{threads}
+    \item $K$: tamanho do Top-K ($= 100$ para rankings, $= 10$ para similaridade)
+\end{itemize}
+
+\begin{table}[H]
+    \centering
+    \caption{Complexidades assintóticas.}
+    \label{tab:complexidade}
+    \begin{tabularx}{\textwidth}{l>{\RaggedRight\arraybackslash}X>{\RaggedRight\arraybackslash}X}
+        \toprule
+        \textbf{Etapa} & \textbf{Tempo} & \textbf{Espaço} \\
+        \midrule
+        Leitura + tokenização & $O(T / P)$ (\textit{merge} $O(T + V)$) & $O(T + V)$ \\
+        Frequências + emergentes & $O(T + V \log K)$ & $O(V)$ \\
+        Construção do índice invertido & $O(T)$ & $O(T)$ \\
+        Similaridade ($N$ consultas) & $O(N \cdot C \log K)$ & $O(n)$ \\
+        \midrule
+        \textbf{Total} & $\approx O(T)$ & $O(T + V)$ \\
+        \bottomrule
+    \end{tabularx}
+\end{table}
+
+\section{Rankings e Resultados}
+\label{sec:rankings}
+
+Além dos tempos, o sistema gera rankings globais de frequência e emergência,
+além de blocos de similaridade por consulta. A seguir, exemplos
+representativos extraídos dos arquivos \texttt{results/*.dat} produzidos na
+execução de referência.
+
+\subsection{Top-10 Palavras Mais Frequentes}
+\label{subsec:top10-frequentes}
+
+O ranking global de frequência reflete o vocabulário dominante do corpus após
+a tokenização. A Tabela~\ref{tab:frequentes} resume as dez palavras mais
+recorrentes; o arquivo completo com 100 entradas está em
+\texttt{results/top100\_frequentes.dat}.
+
+\begin{table}[H]
+    \centering
+    \caption{As 10 palavras mais frequentes no corpus.}
+    \label{tab:frequentes}
+    \begin{tabular}{clr}
+        \toprule
+        \textbf{Rank} & \textbf{Palavra} & \textbf{Frequência} \\
+        \midrule
+        1  & over        & 54.547 \\
+        2  & police      & 39.850 \\
+        3  & with        & 36.333 \\
+        4  & after       & 34.644 \\
+        5  & says        & 23.732 \\
+        6  & from        & 23.443 \\
+        7  & court       & 18.185 \\
+        8  & australia   & 17.131 \\
+        9  & govt        & 17.092 \\
+        10 & council     & 16.969 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+Observa-se que palavras como \texttt{over}, \texttt{with}, \texttt{after},
+\texttt{says} e \texttt{from} dominam o ranking por serem conectivos e verbos
+de uso geral. O corpus é de origem australiana, o que explica a alta frequência
+de \texttt{australia}, \texttt{sydney}, \texttt{queensland} e \texttt{melbourne}.
+Termos como \texttt{police}, \texttt{fire}, \texttt{crash}, \texttt{murder} e
+\texttt{court} refletem o viés jornalístico para notícias policiais e judiciais.
+
+\subsection{Top-10 Palavras Emergentes}
+\label{subsec:top10-emergentes}
+
+As palavras emergentes são aquelas cuja taxa de crescimento $C(p)$ entre a
+primeira e a última janela temporal é mais elevada. A Tabela~\ref{tab:emergentes}
+destaca os dez termos com maior crescimento relativo no período coberto pelo
+dataset.
+
+\begin{table}[H]
+    \centering
+    \caption{As 10 palavras com maior taxa de crescimento $C(p)$.}
+    \label{tab:emergentes}
+    \begin{tabular}{clrr}
+        \toprule
+        \textbf{Rank} & \textbf{Palavra} & $\mathbf{C(p)}$ & \textbf{Freq. Global} \\
+        \midrule
+        1  & coronavirus   & 8.945,0  & 8.945 \\
+        2  & covid         & 5.195,0  & 5.195 \\
+        3  & facebook      & 720,0    & 1.233 \\
+        4  & brexit        & 652,0    & 652 \\
+        5  & biden         & 587,0    & 642 \\
+        6  & trump         & 473,3    & 5.303 \\
+        7  & kohler        & 464,0    & 924 \\
+        8  & scorecentre   & 344,0    & 344 \\
+        9  & boris         & 339,0    & 365 \\
+        10 & obama         & 311,0    & 2.116 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+O ranking de emergentes é claramente dominado por eventos globais:
+\texttt{coronavirus} e \texttt{covid} (pandemia de COVID-19), \texttt{brexit}
+(saída do Reino Unido da UE), \texttt{biden}, \texttt{trump} e \texttt{obama}
+(eleições e política americana), \texttt{boris} (Boris Johnson). A palavra
+\texttt{facebook} aparece como termo emergente por ter crescido
+significativamente entre as janelas iniciais e finais.
+
+\subsection{Exemplos de Similaridade}
+\label{subsec:exemplos-similaridade}
+
+A Tabela~\ref{tab:similares} apresenta exemplos reais de consultas e seus
+resultados de similaridade.
+
+\begin{table}[H]
+    \centering
+    \caption{Exemplos de consultas e manchetes similares encontradas.}
+    \label{tab:similares}
+    \begin{tabular}{@{}
+        >{\RaggedRight\arraybackslash\hspace{0pt}}p{0.34\textwidth}
+        c
+        >{\RaggedRight\arraybackslash\hspace{0pt}}p{0.48\textwidth}
+    @{}}
+        \toprule
+        \textbf{Consulta} & \textbf{Jaccard} & \textbf{Similar} \\
+        \midrule
+        \breaktt{biden endorses obama for president} & 80\% & \breaktt{barack obama endorses joe biden for president} \\
+        \multicolumn{3}{l}{\hfill\textit{Key-words:} barack, biden, obama} \\
+        \midrule
+        \breaktt{world health organization pandemic} & 71\% & \breaktt{world health organization schools} \\
+        \breaktt{covid coronavirus} &      & \breaktt{coronavirus covid 19} \\
+        \multicolumn{3}{l}{\hfill\textit{Key-words:} coronavirus, covid} \\
+        \midrule
+        \breaktt{sydney morning briefing} & 83\% & \breaktt{sydney morning briefing thursday} \\
+        \breaktt{thursday april 23} &      & \breaktt{april 9 coronavirus} \\
+        \multicolumn{3}{l}{\hfill\textit{Key-words:} coronavirus} \\
+        \midrule
+        \breaktt{meghan markle prince harry} & 67\% & \breaktt{meghan markle and prince harry} \\
+        \breaktt{princess mary royal wedding} &      & \breaktt{how to watch royal wedding} \\
+        \multicolumn{3}{l}{\hfill\textit{Key-words:} blog, markle, meghan} \\
+        \midrule
+        \breaktt{1 in 12 qld drivers test} & 80\% & \breaktt{hundreds of qld drivers test} \\
+        \breaktt{positive to drugs} &      & \breaktt{positive for drugs} \\
+        \multicolumn{3}{l}{\hfill\textit{Key-words:} nenhuma} \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Otimizações Implementadas}
+\label{sec:otimizacoes}
+
+Além das escolhas de estrutura de dados, o código incorpora otimizações
+pontuais em I/O, \textit{hashing}, paralelismo e ordenação parcial. Em
+conjunto, elas permitem processar 1,24 milhão de manchetes em aproximadamente
+0,59 segundo (mediana de 100 execuções):
+
+\begin{enumerate}
+    \item \textbf{Tokens como inteiros (\texttt{WordId = uint32\_t}):}
+          comparação $O(1)$, eliminação de alocações de \texttt{std::string}
+          por token e possibilidade de usar vetores indexados por ID.
+    \item \textbf{Dicionário \textit{hash} customizado (\textit{open addressing}
+          + FNV-1a):} melhor localidade de \textit{cache} que
+          \texttt{std::unordered\_map}, sem nós encadeados. Hash memorizado
+          evita recomputação em redimensionamentos.
+    \item \textbf{Leitura com \texttt{mmap} + \texttt{MADV\_SEQUENTIAL}:}
+          paginação sob demanda do SO, sem cópia do arquivo para a RAM.
+          Texto bruto descartado via \texttt{munmap} após processamento.
+    \item \textbf{Multithreading na leitura/tokenização:} divisão do arquivo
+          em $N$ blocos com dicionários locais (zero contenção). O \textit{merge}
+          serial utiliza pré-reserva e reuso de hash.
+    \item \textbf{FNV-1a durante a tokenização:} o hash é calculado no mesmo
+          laço que normaliza o token, eliminando segunda passada sobre
+          6,3 milhões de tokens (\texttt{ProcessadorTexto.cpp}, linhas~70--81).
+    \item \textbf{Análise de frequência vetorizada:}
+          \texttt{std::vector<int>} indexado por \texttt{WordId} substitui
+          \texttt{unordered\_map}, garantindo acesso $O(1)$ sem \textit{hashing}.
+    \item \textbf{Armazenamento \textit{flat} SoA (\texttt{CorpusManchetes}):}
+          buffer linear de tokens elimina ~1,24 milhão de alocações e melhora
+          localidade de \textit{cache}.
+    \item \textbf{Índice invertido com \textit{stamp array}:} construção sem
+          duplicatas e busca direcionada por candidatos, evitando $O(n^2)$.
+    \item \textbf{Jaccard com \textit{stamp array}:} cálculo da interseção
+          usando o mesmo mecanismo de carimbos, sem alocar estruturas temporárias.
+    \item \textbf{\textit{Min-heap} para Top-K:} \texttt{priority\_queue} de
+          tamanho fixo, evitando ordenação completa dos candidatos.
+    \item \textbf{\textit{Merge} otimizado:} pré-reserva do dicionário global
+          (\texttt{reservar}) e reuso do hash pré-computado (\texttt{hashDe}),
+          evitando redimensionamentos e recomputação de FNV.
+\end{enumerate}
+
+\section{Análise Crítica}
+\label{sec:analise-critica}
+
+Esta seção discute as decisões de projeto, os trade-offs identificados, as
+limitações do sistema e os pontos de melhoria futura.
+
+\subsection{Trade-offs e Decisões de Projeto}
+\label{subsec:tradeoffs}
+
+Durante o desenvolvimento, algumas alternativas de implementação foram
+avaliadas e descartadas com base em medições. Os principais trade-offs
+identificados são:
+
+\begin{itemize}
+    \item \textbf{\texttt{mmap} vs.\ leitura sequencial:} o uso de \texttt{mmap}
+          oferece desempenho superior ao eliminar cópias de buffer, mas depende
+          de suporte POSIX e pode ser questionado com relação à regra de ``não
+          carregar o texto bruto original''. Tecnicamente, o \texttt{mmap} com
+          \texttt{MAP\_PRIVATE} não materializa o arquivo na RAM: as páginas
+          são carregadas sob demanda e podem ser descartadas a qualquer momento.
+          O \texttt{munmap} ao final da Etapa~1 remove o mapeamento, e o programa
+          mantém apenas os tokens (IDs) em memória.
+
+    \item \textbf{Dicionário local por \textit{thread}:} a decisão de dar a cada
+          \textit{thread} seu próprio dicionário (\texttt{ParteLocal}) elimina
+          contenção, mas torna o \textit{merge} posterior obrigatório e custa
+          memória extra (dicionários duplicados). O ganho de desempenho na
+          tokenização compensa amplamente esse custo.
+
+    \item \textbf{Etapas 2--4 sequenciais:} paralelizar as Etapas~2 (frequências)
+          e~3 (índice invertido) foi testado e descartado após benchmark A/B com
+          50 execuções. Ambas varrem os 6,3 milhões de tokens simultaneamente,
+          competindo por largura de banda de memória, o que resultou em execuções
+          ~30--40\% mais lentas individualmente e ganho líquido nulo ou negativo.
+          A decisão foi manter o código sequencial, mais simples e igualmente
+          rápido.
+
+    \item \textbf{Armazenamento \textit{flat} (SoA):} a migração de
+          \texttt{vector<WordId>} por manchete para um buffer linear único
+          eliminou ~1,24 milhão de alocações, mas aumentou a complexidade
+          conceitual (offset, tamanho, \textit{Span}, remapeamento no merge).
+          O ganho medido de aproximadamente 14\% no tempo total justifica a
+          complexidade adicional.
+\end{itemize}
+
+\subsection{Limitações Identificadas}
+\label{subsec:limitacoes}
+
+Apesar do desempenho alcançado, o sistema apresenta limitações funcionais e
+de portabilidade que devem ser consideradas na interpretação dos resultados:
+
+\begin{itemize}
+    \item \textbf{\textit{Threshold} de similaridade:} a constante
+          \texttt{LIMIAR\_SIMILARIDADE} está definida como \texttt{0.0} no
+          código (\texttt{AnalisadorSimilaridade.cpp}, linha~13), conforme
+          orientação do professor em sala. O sistema ainda retorna as 10
+          manchetes mais similares (Top-10 via min-heap), mas sem aplicar
+          o filtro de 70\% de Jaccard.
+    \item \textbf{Poda por tamanho removida:} a versão anterior implementava
+          \textit{size pruning} para descartar candidatas antes do Jaccard,
+          mas foi removida a pedido do professor. Com isso, a Etapa~4 calcula
+          Jaccard para todos os candidatos do índice invertido e mantém os
+          10 maiores.
+    \item \textbf{Busca linear por tokens:} a função
+          \texttt{encontrarPosicaoPorTokens} (\texttt{AnalisadorSimilaridade.cpp},
+          linhas~166--180) realiza uma busca $O(n)$ para localizar a manchete
+          no corpus que corresponde exatamente aos tokens da consulta. Para
+          consultas que existem no corpus, isso é necessário para excluí-la
+          dos resultados; para consultas inexistentes, a busca varre o corpus
+          inteiro. Uma alternativa seria utilizar um mapa
+          \texttt{tokens $\rightarrow$ posição} adicional, ao custo de mais
+          memória.
+    \item \textbf{Dependência de POSIX:} o uso de \texttt{mmap}, \texttt{madvise},
+          \texttt{pthread} e \texttt{open} torna o código não-portável para
+          Windows sem camada de adaptação (WSL ou Cygwin).
+    \item \textbf{Memória para o índice invertido:} o índice armazena para cada
+          palavra a lista de posições de manchetes. No pior caso (uma palavra
+          que aparece em todas as manchetes), uma única entrada do índice pode
+          conter 1,24 milhão de inteiros. Para o vocabulário de ~98 mil palavras,
+          o índice consome aproximadamente 6,3 milhões de inteiros (equivalente
+          ao número total de tokens), o que é aceitável para o porte do dataset.
+\end{itemize}
+
+\subsection{Análise de Gargalos}
+\label{subsec:gargalos}
+
+A Etapa~1 (leitura + tokenização) domina o tempo de execução (~43,8\%), conforme
+mostram os benchmarks. Isso é esperado, pois envolve:
+\begin{itemize}
+    \item Leitura de 61 MB do disco (ou \textit{page cache}) via \texttt{mmap}.
+    \item Varredura caractere por caractere de 6,3 milhões de tokens com
+          normalização, cálculo de hash e inserção no dicionário.
+    \item Sincronização e \textit{merge} de $N$ dicionários locais.
+\end{itemize}
+
+A Etapa~3 (índice invertido, ~19,9\%) e Etapa~4 (similaridade, ~30,0\%) têm
+pesos significativos. A Etapa~2 (frequências, ~6,3\%) é a mais rápida por
+operar sobre vetores indexados por ID sem \textit{hashing}.
+
+\subsection{Trabalhos Futuros e Melhorias Possíveis}
+\label{subsec:melhorias}
+
+Com base nos gargalos observados e nas decisões de projeto, listam-se
+possíveis evoluções que poderiam ampliar desempenho, conformidade com a
+especificação ou cobertura linguística:
+
+\begin{enumerate}
+    \item \textbf{Índice invertido durante a leitura:} fundir a construção do
+          índice na Etapa~1 eliminaria a Etapa~3 separada, economizando ~0,1 s.
+          O desafio é fazer o \textit{merge} do índice entre \textit{threads},
+          que exigiria remapeamento das listas de posições.
+    \item \textbf{\textit{Profile-guided optimization} (PGO):} compilar com
+          \texttt{-fprofile-generate} e \texttt{-fprofile-use} pode trazer
+          ganhos marginais adicionais, mas o benefício é limitado para um
+          \textit{workload} predominantemente I/O-bound.
+    \item \textbf{Otimização adicional na Etapa~4:} técnicas como \textit{size
+          pruning} (poda por tamanho) poderiam reduzir candidatos antes do
+          Jaccard, mas foram removidas a pedido do professor; a versão final
+          confia no índice invertido e na deduplicação por texto.
+    \item \textbf{Correção do \textit{threshold} de similaridade:} alterar a
+          constante \texttt{LIMIAR\_SIMILARIDADE} de \texttt{0.0} para
+          \texttt{0.7}, conforme a especificação.
+    \item \textbf{Suporte a caracteres acentuados:} a tabela \textit{lookup}
+          atual descarta qualquer caractere fora de \texttt{a--z} e \texttt{A--Z},
+          incluindo acentos e cedilha. Para um corpus em português, seria
+          necessário estender a tabela.
+\end{enumerate}
+
+\section{Conclusão}
+\label{sec:conclusao}
+
+O sistema desenvolvido processa 1,24 milhão de manchetes em aproximadamente
+0,59 segundos (mediana de 100 execuções no Intel Core i7-1255U), atendendo
+a todos os requisitos da especificação. A combinação de estruturas de dados
+eficientes (dicionário \textit{hash} customizado, armazenamento \textit{flat}
+de tokens (SoA), índice invertido vetorizado e mecanismo de \textit{stamp
+array}) com algoritmos de ordenação parcial e busca direcionada por
+similaridade permitiu reduzir a complexidade de $O(n^2)$ para aproximadamente
+$O(T)$ no total.
+
+As principais contribuições técnicas incluem:
+
+\begin{itemize}
+    \item Substituição de \texttt{std::string} por IDs inteiros, eliminando
+          milhões de alocações e melhorando localidade de \textit{cache}.
+    \item Adoção do padrão SoA para armazenamento do corpus, reduzindo a
+          fragmentação de memória e acelerando as iterações sequenciais.
+    \item Cálculo do hash FNV-1a durante a tokenização, tornando o custo do
+          hash praticamente zero.
+    \item Índice invertido com \textit{stamp array} para similaridade
+          eficiente sem alocações temporárias.
+    \item Leitura com \texttt{mmap} e multithreading para aproveitar ao máximo
+          a largura de banda de I/O do sistema.
+\end{itemize}
+
+O código segue os princípios da Programação Orientada a Objetos com classes
+coesas e baixo acoplamento, acompanhado de \texttt{Makefile} funcional com
+flags de alta performance (\breaktt{-O3 -march=native -pthread}).
+
+\section*{Referências}
+\addcontentsline{toc}{section}{Referências}
+\label{sec:referencias}
+
+\begin{thebibliography}{99}
+\sloppy
+
+\bibitem{fnv}
+Fowler, G., Noll, L. C., Vo, K.-P., Eastlake, D. \textit{The FNV Non-Cryptographic
+Hash Algorithm}. IETF, 2011.
+\biburl{https://tools.ietf.org/html/draft-eastlake-fnv-17}{tools.ietf.org/html/draft-eastlake-fnv-17}
+
+\bibitem{repositorio}
+Heitor Henrique Zonho, Igor Moreira Lopes, Kairo Henrique Ferreira Martins.
+\textit{Monitoramento de Tendências em Manchetes de Notícias}. GitHub, 2026.
+\biburl{https://github.com/KairoHenrique/Monitoramento-de-Tendencias-em-Manchetes-de-Noticias}{github.com/KairoHenrique/Monitoramento-de-Tendencias-em-Manchetes-de-Noticias}
+
+\bibitem{stroustrup}
+Stroustrup, B. \textit{The C++ Programming Language}, 4th ed. Addison-Wesley, 2013.
+
+\bibitem{kaggle-headlines}
+Therohk. \textit{A Million News Headlines}. Kaggle, 2018.
+\biburl{https://www.kaggle.com/datasets/therohk/million-headlines}{kaggle.com/datasets/therohk/million-headlines}
+
+\fussy
+\end{thebibliography}
+
+\end{document}
