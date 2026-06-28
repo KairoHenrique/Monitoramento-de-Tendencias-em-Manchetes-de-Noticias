@@ -12,12 +12,10 @@ class AnalisadorSimilaridade {
 public:
     struct MancheteSimilar {
         int indice = -1;
-        int id = -1;
         double jaccard = 0.0;
     };
 
     struct ResultadoConsulta {
-        int indiceAlvo = -1;
         std::string textoOriginal;
         std::vector<MancheteSimilar> similares;
         std::vector<std::string> keyWords;

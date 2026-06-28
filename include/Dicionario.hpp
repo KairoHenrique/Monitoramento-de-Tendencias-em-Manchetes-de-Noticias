@@ -53,9 +53,6 @@ public:
     // tokenizacao ou reaproveitado no merge), evitando recomputa-lo.
     WordId obterOuInserir(std::string_view palavra, std::uint64_t hash);
 
-    // Retorna o ID da palavra ou ID_INVALIDO se ausente (somente leitura).
-    WordId obter(std::string_view palavra) const;
-
     // Resolve um ID de volta para a palavra original.
     const std::string& palavra(WordId id) const { return palavras_[id]; }
 

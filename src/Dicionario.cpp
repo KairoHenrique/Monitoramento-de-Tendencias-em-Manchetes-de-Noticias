@@ -73,17 +73,3 @@ WordId Dicionario::obterOuInserir(std::string_view palavra, std::uint64_t hash) 
     baldes_[slot] = novoId;
     return novoId;
 }
-
-WordId Dicionario::obter(std::string_view palavra) const {
-    const std::uint64_t hash = fnv::hash(palavra);
-    std::size_t slot = hash & mascara_;
-
-    while (baldes_[slot] != ID_INVALIDO) {
-        const WordId id = baldes_[slot];
-        if (hashes_[id] == hash && std::string_view(palavras_[id]) == palavra) {
-            return id;
-        }
-        slot = (slot + 1) & mascara_;
-    }
-    return ID_INVALIDO;
-}

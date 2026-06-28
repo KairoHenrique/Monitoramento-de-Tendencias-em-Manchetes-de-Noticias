@@ -10,6 +10,21 @@ monitor
 *.md
 !README.md
 
+# Graficos gerados localmente a partir do benchmark
+docs/graficos/grafico_*.svg
+docs/graficos/grafico_*.pdf
+
+# Saida de benchmark (JSON/logs locais)
+tools/benchmark/*.json
+tools/benchmark/*.log
+!tools/benchmark/.gitkeep
+
+# Artefatos LaTeX (gerados ao compilar docs/relatorio.tex)
+docs/relatorio.aux
+docs/relatorio.log
+docs/relatorio.out
+docs/relatorio.toc
+
 
 # OS generated files
 .DS_Store

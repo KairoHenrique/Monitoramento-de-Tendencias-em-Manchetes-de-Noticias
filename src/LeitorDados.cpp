@@ -2,6 +2,7 @@
 #include "ProcessadorTexto.hpp"
 
 #include <algorithm>
+#include <cstdlib>
 #include <fcntl.h>
 #include <fstream>
 #include <iostream>
@@ -154,7 +155,15 @@ LeitorDados::Resultado LeitorDados::lerManchetes(const std::string& caminhoArqui
         }
     }
 
-    const unsigned numThreads = std::max(1u, std::thread::hardware_concurrency());
+    const unsigned numThreads = []() {
+        if (const char* env = std::getenv("MONITOR_THREADS")) {
+            const unsigned pedido = static_cast<unsigned>(std::strtoul(env, nullptr, 10));
+            if (pedido > 0) {
+                return pedido;
+            }
+        }
+        return std::max(1u, std::thread::hardware_concurrency());
+    }();
 
     // Limites de cada bloco, alinhados ao inicio de linha.
     std::vector<std::size_t> limites(numThreads + 1);

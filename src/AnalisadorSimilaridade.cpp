@@ -151,7 +151,6 @@ AnalisadorSimilaridade::buscarSimilares(const CorpusManchetes& corpus,
         heap.pop();
         MancheteSimilar item;
         item.indice = par.second;
-        item.id = corpus[static_cast<std::size_t>(par.second)].id;
         item.jaccard = par.first;
         similares.push_back(item);
     }
@@ -200,7 +199,6 @@ AnalisadorSimilaridade::analisarPorTextos(
         }
 
         const int posicaoAlvo = encontrarPosicaoPorTokens(corpus, tokens);
-        resultado.indiceAlvo = posicaoAlvo;
         resultado.similares = buscarSimilares(corpus, tokens, posicaoAlvo);
         resultado.keyWords =
             extrairKeyWords(corpus, dicionario, palavrasEmergentes, resultado.similares);

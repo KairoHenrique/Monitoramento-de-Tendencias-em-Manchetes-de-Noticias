@@ -22,7 +22,8 @@ bruta" é inviável comparar todas as manchetes entre si custaria $O(n^2)$.
 Este projeto ataca o problema com **estruturas de dados eficientes**: um
 dicionário customizado para contagem de termos, ordenação parcial para os
 rankings e um índice invertido para busca de similaridade direcionada. O
-resultado processa **1,24 milhão de manchetes em cerca de 1,1 segundo**.
+resultado processa **1,24 milhão de manchetes em cerca de 0,59 segundo**
+(mediana de 100 execuções no ambiente de teste abaixo).
 
 ## 📑 Descrição do projeto
 
@@ -69,42 +70,40 @@ original via `offsetArquivo` (seek), preservando palavras curtas e pontuação.
 
 ## 📁 Estrutura Geral do Projeto
 
+Cada pasta tem **um papel claro**: código em `src/`/`include/`, saída do programa em
+`results/`, documentação em `docs/` e ferramentas auxiliares em `tools/`.
+
 ```
 Monitoramento-de-Tendencias-em-Manchetes-de-Noticias/
-├── Makefile                      # Automação da compilação (flags de performance)
+├── Makefile                      # Compilação (flags de performance)
 ├── README.md                     # Este arquivo (único .md versionado)
 ├── include/                      # Cabeçalhos (.hpp)
-│   ├── Manchete.hpp              # Manchete (id/offset/tokens/offsetArquivo) + CorpusManchetes (SoA)
-│   ├── Dicionario.hpp            # Hash table customizada (palavra <-> ID) + helpers FNV
-│   ├── ProcessadorTexto.hpp      # Normalização e tokenização
-│   ├── LeitorDados.hpp           # Leitura do corpus (mmap + multithreading)
-│   ├── LeitorIndices.hpp         # Leitura de textos de consulta (.dat em data/)
-│   ├── AnalisadorFrequencia.hpp  # Frequências e termos emergentes
-│   └── AnalisadorSimilaridade.hpp # Índice invertido + Jaccard + output.dat
-├── src/                          # Implementações (.cpp)
-│   ├── main.cpp                  # Orquestração e medição de tempos
-│   ├── Manchete.cpp              # Corpus flat (buffer contíguo de tokens)
-│   ├── Dicionario.cpp
-│   ├── ProcessadorTexto.cpp
-│   ├── LeitorDados.cpp
-│   ├── LeitorIndices.cpp
-│   ├── AnalisadorFrequencia.cpp
-│   └── AnalisadorSimilaridade.cpp
-├── scripts/
-│   ├── benchmark.py              # Mediana de tempos por etapa (N execuções)
-│   └── gerar_20_exemplos.py      # Gera 10 consultas de teste em data/consultas/
-├── data/                         # corpus (.csv) + consultas (.dat) — nomes livres
-│   ├── .gitkeep
-│   ├── input.csv                 # não versionado — baixar do Kaggle (ver abaixo)
+├── src/                          # Implementações (.cpp) + main.cpp
+├── data/                         # Corpus (.csv) + consultas (.dat)
+│   ├── input.csv                 # não versionado — baixar do Kaggle
 │   └── input.dat                 # 10 consultas de exemplo (versionado)
-├── docs/                         # Gráficos do relatório + gerador
-├── results/                      # Saídas .dat (exemplos versionados)
-│   ├── .gitkeep
+├── results/                      # Saída do executável monitor (*.dat)
 │   ├── top100_frequentes.dat
 │   ├── top100_emergentes.dat
 │   └── output.dat
-└── misc/                         # Especificação do trabalho (pratica.pdf)
+├── docs/                         # Documentação acadêmica
+│   ├── relatorio.tex             # Relatório LaTeX (fonte)
+│   ├── relatorio.pdf             # PDF gerado (manter junto ao .tex)
+│   ├── graficos/                 # Figuras SVG/PDF (geradas por tools/)
+│   └── especificacao/            # Enunciado do trabalho (pratica.txt)
+└── tools/                        # Scripts auxiliares (não fazem parte do binário)
+    ├── benchmark.py              # Mediana de tempos por etapa
+    ├── benchmark_threads.py      # Escalabilidade da Etapa 1
+    ├── preparar_benchmark.sh     # Compila e prepara ambiente de medição
+    ├── gerar_graficos.py         # Gera docs/graficos/* a partir do JSON
+    ├── gerar_consultas.py        # Gera consultas de teste em data/consultas/
+    └── benchmark/                # JSON e logs de benchmark (gerados localmente)
 ```
+
+> **Relatório PDF:** compile com `cd docs && pdflatex relatorio.tex` (duas vezes
+> para atualizar o sumário). Mantenha apenas `relatorio.tex` e `relatorio.pdf` no
+> repositório; arquivos auxiliares (`.aux`, `.log`, `.out`, `.toc`) são gerados
+> localmente e ignorados pelo Git.
 
 ## 👨‍💻 Implementação
 
@@ -138,8 +137,9 @@ flowchart TD
 3. **Índice invertido** — mapeia cada token (ID) para as posições das manchetes que
    o contêm, permitindo achar candidatos sem varrer toda a base.
 4. **Similaridade** — lê consultas em `data/*.dat`, tokeniza com o mesmo pipeline,
-   busca candidatos pelo índice invertido, aplica poda por tamanho e Jaccard com
-   *stamp array*, mantém Top-10 em *min-heap* (`LIMIAR_SIMILARIDADE = 0.0`).
+   busca candidatos pelo índice invertido, calcula Jaccard com vetor de
+   interseção e *stamp array*, mantém Top-10 em *min-heap*
+   (`LIMIAR_SIMILARIDADE = 0.0`) e deduplica por texto.
    Ao gravar `output.dat`, **`LeitorDados::lerMancheteOriginal`** faz *seek* no CSV
    e imprime o **título original** de cada similar (consulta continua sendo o texto
    do `.dat`).
@@ -150,65 +150,117 @@ Para entender **o que o algoritmo de fato faz** em termos de custo, instrumentam
 cada etapa com `std::chrono` sobre a base completa (**1.243.846** manchetes válidas,
 **98.226** palavras únicas, **6.300.075** tokens, média **5,065** tokens/manchete).
 
-**Execução de referência** (`make run`, Debian 13, i5-10210U, 8 threads, *page cache*
+**Execução de referência** (`tools/benchmark.py --runs 100 --warmup 3`,
+Intel Core i7-1255U, 12 threads, 38 GB RAM, Debian GNU/Linux, *page cache*
 quente):
 
 | Etapa | Tempo (CPU) | % do total |
 |-------|------------:|-----------:|
-| 1 — Leitura + Tokenização | 0,599 s | ~54% |
-| 2 — Frequências / janelas | 0,056 s | ~5% |
-| 3 — Índice invertido | 0,199 s | ~18% |
-| 4 — Similaridade (10 consultas) | 0,251 s | ~23% |
-| **Total** | **1,105 s** | 100% |
+| 1 — Leitura + Tokenização | 0,260 s | ~44% |
+| 2 — Frequências / janelas | 0,037 s | ~6% |
+| 3 — Índice invertido | 0,118 s | ~20% |
+| 4 — Similaridade (10 consultas) | 0,178 s | ~30% |
+| **Total** | **0,593 s** | 100% |
+
+Faixa observada (100 execuções): total entre **0,572 s** e **0,666 s**
+(desvio padrão ≈ 0,022 s).
 
 Para comparações estáveis entre versões, use a **mediana de N execuções**
-(`python3 scripts/benchmark.py --runs 20`). Os gráficos abaixo usam mediana histórica.
+(`python3 tools/benchmark.py --runs 100`). Os gráficos SVG são gerados
+localmente a partir do JSON — veja [Benchmark reproducível](#-benchmark-reproducível).
 
 ### Onde o tempo é gasto
 
-![Tempo por etapa](docs/grafico_etapas.svg)
+![Tempo por etapa — mediana de 100 execuções](docs/graficos/grafico_etapas.svg)
 
-| Etapa | Tempo (CPU) | Observação |
-|-------|------------:|-----------|
-| 1 — Leitura + Tokenização | ~0,60 s | dominante (~54% do total) |
-| 2 — Frequências / janelas | ~0,06 s | ~5% |
-| 3 — Índice invertido | ~0,20 s | ~18% |
-| 4 — Similaridade (Jaccard) | ~0,25 s (10 consultas) | ~23% |
-| **Total** | **~1,10 s** | 100% |
+| Etapa | Mediana (CPU) | Observação |
+|-------|--------------:|-----------|
+| 1 — Leitura + Tokenização | 0,260 s | dominante (~44% do total) |
+| 2 — Frequências / janelas | 0,037 s | ~6% |
+| 3 — Índice invertido | 0,118 s | ~20% |
+| 4 — Similaridade (Jaccard) | 0,178 s (10 consultas) | ~30% |
+| **Total** | **0,593 s** | 100% |
 
 **Discussão.** O custo continua dominado pela **Etapa 1** (I/O + tokenização).
 A Etapa 4 inclui *seek* no CSV para cada similar impresso (~10 leituras por consulta),
 custo desprezível frente ao índice invertido. Paralelizar as Etapas 2 e 3 **foi
 testado e descartado** (contenção de memória; sem ganho líquido).
 
-> ⚠️ Execuções isoladas variam (±0,1 s) por causa de *page cache* e processos em
-> segundo plano; por isso reportamos a **mediana de 20 execuções**, não uma corrida
+> ⚠️ Execuções isoladas variam por causa de *page cache* e processos em
+> segundo plano; por isso reportamos a **mediana de 100 execuções**, não uma corrida
 > solta.
 
 ### Impacto do multithreading
 
-Como a Etapa 1 é a dominante, ela foi paralelizada. Medindo a mesma etapa variando
-o número de núcleos disponíveis (via `taskset`):
+Como a Etapa 1 é a dominante, ela foi paralelizada. Medição nesta máquina
+(i7-1255U, 12 threads) com `MONITOR_THREADS` + `taskset` — mediana de **100**
+execuções por configuração (`tools/benchmark_threads.py --runs 100`):
 
-![Escalabilidade da Etapa 1](docs/grafico_threads.svg)
+![Escalabilidade da Etapa 1](docs/graficos/grafico_threads.svg)
 
-| Núcleos | Etapa 1 | Aceleração |
-|--------:|--------:|-----------:|
-| 1 | 1,676 s | 1,0× |
-| 4 | 0,847 s | 2,0× |
-| 8 | 0,508 s | **3,3×** |
+| Threads | Etapa 1 (mediana) | Aceleração |
+|--------:|------------------:|-----------:|
+| 1 | 0,712 s | 1,0× |
+| 4 | 0,392 s | 1,8× |
+| 8 | 0,298 s | 2,4× |
+| 12 | 0,281 s | **2,5×** |
 
-> Medido com `taskset -c` (mediana de 5 execuções por configuração).
+> `MONITOR_THREADS=N` controla quantas threads o `LeitorDados` usa;
+> `taskset -c` fixa a afinidade de CPU (ex.: 4 threads em cores 0–3).
 
 **Discussão.** O ganho é real, porém **sublinear**: a leitura via `mmap` envolve
 *page faults* tratados pelo kernel e a tokenização é limitada por **largura de
-banda de memória**, não só por CPU. Ainda assim, paralelizar a **Etapa 1** derruba
-o tempo dela de ~1,68 s (1 núcleo) para ~0,51 s (8 núcleos). As Etapas 2–4
-permanecem **sequenciais** de propósito: já custam dezenas/centenas de ms, e
-paralelizar 2+3 foi testado sem ganho (contenção de memória).
+banda de memória**, não só por CPU. Paralelizar a **Etapa 1** reduz o tempo de
+~0,71 s (1 thread) para ~0,28 s (12 threads). As Etapas 2–4 permanecem
+**sequenciais** de propósito; paralelizar 2+3 foi testado sem ganho (contenção
+de memória).
 
-> Para reproduzir os gráficos: `python3 docs/gerar_graficos.py` (apenas biblioteca
-> padrão do Python). Os tempos são impressos ao final de cada execução do programa.
+> Os tempos são impressos ao final de cada execução do programa. Gráficos:
+> `python3 tools/gerar_graficos.py --json tools/benchmark/benchmark_100.json --threads-json tools/benchmark/threads.json`.
+
+## 📊 Benchmark
+
+Para medir tempos de forma confiável (com o mínimo de interferência possível),
+feche outros programas pesados, compile em release e rode **100 execuções** com
+aquecimento:
+
+```bash
+make clean && make
+
+mkdir -p tools/benchmark
+
+python3 tools/benchmark.py \
+  --runs 100 \
+  --warmup 3 \
+  --quiet \
+  --log-file tools/benchmark/benchmark_100.log \
+  --json-out tools/benchmark/benchmark_100.json
+```
+
+O comando acima:
+
+- executa 3 *warmups* (descartados) + 100 medições válidas;
+- grava log completo em `tools/benchmark/benchmark_100.log`;
+- grava estatísticas (min/média/mediana/máx/desvio) em JSON.
+
+Depois de rodar, gere os gráficos:
+
+```bash
+python3 tools/gerar_graficos.py \
+  --json tools/benchmark/benchmark_100.json \
+  --threads-json tools/benchmark/threads.json
+# saida: docs/graficos/grafico_*.svg e PDFs para docs/relatorio.tex
+```
+
+**Multithreading (Etapa 1):**
+
+```bash
+python3 tools/benchmark_threads.py --runs 100 --warmup 3
+# saida: tools/benchmark/threads.json
+```
+
+**Dica:** com `data/input.csv` presente, o benchmark usa o corpus completo
+(~1,24M manchetes). Sem o CSV, o comando falha — baixe o dataset do Kaggle antes.
 
 ## 💬 Análises e Conclusões
 
@@ -221,7 +273,8 @@ paralelizar 2+3 foi testado sem ganho (contenção de memória).
 - Calcular o **hash FNV durante a tokenização** e otimizar o *merge* dos dicionários
   (reserva + reuso de hash) enxugaram a Etapa 1.
 - A **eficiência da similaridade** não veio de "força bruta paralela", e sim de
-  **algoritmo**: índice invertido + poda por tamanho + Jaccard sem alocação.
+  **algoritmo**: índice invertido + Jaccard + deduplicação por texto, sem alocação
+  por candidata.
 - A corretude foi validada: os rankings `.dat` mantêm os mesmos valores da versão
   anterior (variando apenas a ordem de empates, já que `partial_sort` não é estável).
 - O Top-10 de similares **nunca repete o mesmo texto** na saída: deduplicação em
@@ -265,7 +318,7 @@ cd Monitoramento-de-Tendencias-em-Manchetes-de-Noticias
 # 3. Consultas: o repositório traz data/input.dat (10 manchetes de teste).
 #    O programa detecta automaticamente o .csv e o .dat em data/.
 #    Para gerar outras consultas:
-#    python3 scripts/gerar_20_exemplos.py   # requer input.csv + results/top100_emergentes.dat
+#    python3 tools/gerar_consultas.py   # requer input.csv + results/top100_emergentes.dat
 
 # 4. Compilar
 make clean && make
@@ -287,7 +340,7 @@ O repositório inclui **`results/`** com saídas de exemplo (`top100_*.dat` e
 | Passo | Comando / arquivo | Resultado esperado |
 |-------|-------------------|--------------------|
 | Compilar | `make` | gera `./monitor` |
-| Rodar | `make run` | ~1,10 s total, sem erro |
+| Rodar | `make run` | ~0,59 s total (mediana), sem erro |
 | Rankings | `results/top100_frequentes.dat` | 100 linhas `Rank;Palavra;Freq` (versionado) |
 | Emergentes | `results/top100_emergentes.dat` | 100 linhas com taxa $C(p)$ (versionado) |
 | Similaridade | `results/output.dat` | 10 blocos (consulta + similares + key-words, versionado) |
@@ -312,7 +365,7 @@ Para gerar 10 consultas **alternativas** (cenários com/sem similares e key-word
 
 ```bash
 make run   # gera top100_emergentes.dat na 1ª execução
-python3 scripts/gerar_20_exemplos.py
+python3 tools/gerar_consultas.py
 cp data/consultas/nomes.dat data/input.dat
 make run
 ```
@@ -337,15 +390,16 @@ impresso no terminal.
 
 ## 💻 Ambiente de teste
 
-- **Processador:** 10th Gen Intel® Core™ i5-10210U (8 *threads* lógicas)
-- **Memória RAM:** 7,5 GB
-- **Sistema Operacional:** Debian GNU/Linux 13
+- **Processador:** 12th Gen Intel® Core™ i7-1255U (12 *threads* lógicas)
+- **Memória RAM:** 38 GB
+- **Sistema Operacional:** Debian GNU/Linux (trixie/sid)
 - **Compilador:** GCC (g++), C++17
+- **Benchmark:** mediana de **100 execuções** + 3 *warmups* (`tools/benchmark/benchmark_100.json`, jun/2026)
 
 ## ⚙️ Recursos Utilizados
 
 `C++17` · `mmap` / `pthread` (POSIX) · `Make` · `Visual Studio Code` ·
-`Python 3` (apenas para gerar os gráficos do relatório)
+`Python 3` (benchmark, gráficos e geração de consultas em `tools/`)
 
 ## 👥 Equipe
 
@@ -354,13 +408,13 @@ Trabalho desenvolvido para a disciplina de AEDS I (CEFET-MG, Campus Divinópolis
 <table>
   <tr>
     <td align="center" width="33%">
-      <a href="https://github.com/KairoHenrique">
-        <img src="https://github.com/KairoHenrique.png" width="100" height="100" style="border-radius: 50%;" alt="Kairo Henrique">
+      <a href="https://github.com/HeitorHenriqueZ">
+        <img src="https://github.com/HeitorHenriqueZ.png" width="100" height="100" style="border-radius: 50%;" alt="Heitor Henrique Zonho">
       </a>
       <br>
-      <b>Kairo Henrique<br>Ferreira Martins</b>
+      <b>Heitor Henrique Zonho</b>
       <br>
-      <a href="https://github.com/KairoHenrique">github.com/KairoHenrique</a>
+      <a href="https://github.com/HeitorHenriqueZ">github.com/HeitorHenriqueZ</a>
     </td>
     <td align="center" width="33%">
       <a href="https://github.com/1g0rX">
@@ -372,13 +426,13 @@ Trabalho desenvolvido para a disciplina de AEDS I (CEFET-MG, Campus Divinópolis
       <a href="https://github.com/1g0rX">github.com/1g0rX</a>
     </td>
     <td align="center" width="33%">
-      <a href="https://github.com/HeitorHenriqueZ">
-        <img src="https://github.com/HeitorHenriqueZ.png" width="100" height="100" style="border-radius: 50%;" alt="Heitor Henrique Zonho">
+      <a href="https://github.com/KairoHenrique">
+        <img src="https://github.com/KairoHenrique.png" width="100" height="100" style="border-radius: 50%;" alt="Kairo Henrique">
       </a>
       <br>
-      <b>Heitor Henrique Zonho</b>
+      <b>Kairo Henrique<br>Ferreira Martins</b>
       <br>
-      <a href="https://github.com/HeitorHenriqueZ">github.com/HeitorHenriqueZ</a>
+      <a href="https://github.com/KairoHenrique">github.com/KairoHenrique</a>
     </td>
   </tr>
 </table>

@@ -6,7 +6,12 @@
 \usepackage{graphicx}
 \usepackage{amsmath}
 \usepackage{amsfonts}
+\usepackage{array}
+\usepackage{ragged2e}
+\usepackage[expansion=false,protrusion=true]{microtype}
+\usepackage{seqsplit}
 \usepackage{hyperref}
+\usepackage{xurl}
 \usepackage{geometry}
 \usepackage{setspace}
 \usepackage{float}
@@ -14,6 +19,7 @@
 \usepackage{listings}
 \usepackage{booktabs}
 \usepackage{tabularx}
+\usepackage{caption}
 
 \geometry{top=3cm,bottom=2cm,left=3cm,right=2cm}
 
@@ -22,8 +28,23 @@
 \hypersetup{
     colorlinks=true,
     linkcolor=blue,
-    urlcolor=blue
+    urlcolor=blue,
+    breaklinks=true
 }
+
+\setlength{\emergencystretch}{3em}
+\tolerance=3000
+\hbadness=3000
+
+% Texto monoespaçado longo (caminhos, manchetes) com quebra de linha
+\newcommand{\breaktt}[1]{{\small\ttfamily\seqsplit{#1}}}
+
+% Link bibliográfico com texto curto (evita hyperlink quebrado em várias linhas)
+\newcommand{\biburl}[2]{%
+  \par\noindent\small Disponível em: \href{#1}{\nolinkurl{#2}}%
+}
+
+\captionsetup{font=small,labelfont=bf,skip=8pt}
 
 \lstset{
     basicstyle=\ttfamily\small,
@@ -39,9 +60,9 @@
 \title{Relatório Técnico \\
        \large Monitoramento de Tendências em Manchetes de Notícias}
 \author{
-    Kairo Henrique Ferreira Martins \\
-    Igor Moreira Lopes \\
     Heitor Henrique Zonho \\
+    Igor Moreira Lopes \\
+    Kairo Henrique Ferreira Martins \\
     \small Centro Federal de Educação Tecnológica de Minas Gerais (CEFET-MG) \\
     \small Campus V --- Divinópolis
 }
@@ -178,8 +199,9 @@ de uma estrutura são armazenados em vetores paralelos separados, em vez de um
 vetor de estruturas (\textit{Array of Structures}, ou AoS).
 
 \begin{quote}
-    \textbf{AoS:} \texttt{struct Manchete \{ vector<WordId> tokens; ... \};} \\
-    \textbf{SoA:} \texttt{vector<WordId> tokensFlat\_; vector<offset>; vector<tamanho>;}
+    \small
+    \textbf{AoS:} \breaktt{struct Manchete \{ vector<WordId> tokens; ... \};} \\[0.4em]
+    \textbf{SoA:} \breaktt{vector<WordId> tokensFlat\_; vector<offset>; vector<tamanho>;}
 \end{quote}
 
 O padrão SoA oferece duas vantagens principais:
@@ -362,8 +384,9 @@ para otimizar a paginação sob demanda do sistema operacional. O cabeçalho
 (\texttt{LeitorDados.cpp}, linhas~146--155).
 
 O arquivo é dividido em $N$ blocos de tamanho aproximadamente igual, alinhados
-ao início de linha (\texttt{LeitorDados.cpp}, linhas~157--167), onde $N$ é o
-número de \textit{threads} lógicas da CPU (\texttt{std::thread::hardware\_concurrency()}).
+ao início de linha (\texttt{LeitorDados.cpp}, linhas~157--167), onde $N$ é
+\texttt{std::thread::hardware\_concurrency()} por padrão, ou o valor de
+\texttt{MONITOR\_THREADS} quando definido (útil em benchmarks controlados).
 
 Cada \textit{thread} processa seu bloco com um dicionário e vetor de manchetes
 \textbf{locais} (estrutura \texttt{ParteLocal}), eliminando qualquer contenção
@@ -422,10 +445,9 @@ Para evitar duplicatas no índice (quando uma manchete repete a mesma palavra),
 utiliza-se um \texttt{stampAtual\_} (\texttt{AnalisadorSimilaridade.cpp},
 linha~31): a cada manchete, incrementa-se o \textit{stamp} e, para cada token,
 verifica-se se já foi registrado na manchete atual comparando
-\texttt{stamps\_[token]} com o \textit{stamp} corrente. O tamanho de tokens
-únicos de cada manchete também é armazenado (\texttt{tamanhoUnico\_},
-\texttt{AnalisadorSimilaridade.cpp}, linhas~33--42), essencial para a poda
-por tamanho na Etapa~4.
+\texttt{stamps\_[token]} com o \textit{stamp} corrente. O tamanho de tokens únicos de cada manchete também é armazenado
+(\texttt{tamanhoUnico\_}, \texttt{AnalisadorSimilaridade.cpp}, linhas~29--42),
+usado no denominador do Jaccard (união de conjuntos de tokens únicos).
 
 \subsection{Etapa~4 --- Análise de Similaridade (\texttt{AnalisadorSimilaridade})}
 \label{subsec:etapa4}
@@ -465,6 +487,11 @@ com seus percentuais de similaridade, e as \textit{key-words} encontradas.
 
 \section{Estruturas de Dados}
 \label{sec:estruturas}
+
+Esta seção consolida as estruturas centrais do sistema --- tokens inteiros,
+dicionário customizado, corpus em layout SoA, índice invertido e \textit{stamp
+array} --- destacando como cada escolha de representação impacta desempenho e
+uso de memória.
 
 \subsection{\texttt{WordId} --- Tokens como Inteiros}
 \label{subsec:wordid}
@@ -589,6 +616,11 @@ Dois mecanismos são empregados:
 \section{Implementação Detalhada}
 \label{sec:implementacao}
 
+Além da arquitetura por etapas, o executável \texttt{monitor} orquestra a
+detecção de arquivos de entrada, a instrumentação de tempos e a persistência
+dos resultados. Esta seção descreve esse fluxo operacional e os formatos de
+saída consumidos na avaliação.
+
 \subsection{Fluxo de Execução}
 \label{subsec:fluxo}
 
@@ -606,9 +638,10 @@ O fluxo principal está em \texttt{main.cpp} (87 linhas). O programa:
 \subsection{Leitura de Consultas}
 \label{subsec:consultas}
 
-A classe \texttt{LeitorIndices} (\texttt{src/LeitorIndices.cpp}) lê arquivos
-\texttt{.dat} com uma manchete por linha, ignorando linhas em branco e
-separadores compostos apenas por \texttt{=}.
+As consultas de similaridade são fornecidas como texto puro, uma manchete por
+linha, conforme a especificação do trabalho. A classe \texttt{LeitorIndices}
+(\texttt{src/LeitorIndices.cpp}) lê arquivos \texttt{.dat}, ignorando linhas
+em branco e separadores compostos apenas por \texttt{=}.
 
 \subsection{Geração de Arquivos de Saída}
 \label{subsec:saida}
@@ -630,22 +663,33 @@ Três arquivos são gerados no diretório \texttt{results/}:
 \section{Resultados Experimentais}
 \label{sec:resultados}
 
+Esta seção apresenta o ambiente de medição, as estatísticas do corpus processado
+e os tempos obtidos com o pipeline completo, incluindo a distribuição por etapa
+e a escalabilidade do multithreading na Etapa~1.
+
 \subsection{Ambiente de Teste}
 \label{subsec:ambiente}
 
+Os benchmarks foram executados em junho de 2026 na estação descrita a seguir,
+utilizando o corpus completo (\texttt{data/input.csv}) e dez consultas de
+\texttt{data/input.dat}. Cada tempo reportado corresponde à mediana de 100
+execuções, com três \textit{warmups} descartados por configuração.
+
 \begin{itemize}
-    \item \textbf{Processador:} AMD Ryzen 5 5500 (12 \textit{threads} lógicas)
-    \item \textbf{Memória RAM:} 23 GB
-    \item \textbf{Sistema Operacional:} Debian GNU/Linux forky/sid
+    \item \textbf{Processador:} Intel Core i7-1255U, 12\textsuperscript{a} geração
+          (12 \textit{threads} lógicas)
+    \item \textbf{Memória RAM:} 38 GB
+    \item \textbf{Sistema Operacional:} Debian GNU/Linux trixie/sid
     \item \textbf{Compilador:} GCC (g++), padrão C++17
-    \item \textbf{Flags de compilação:} \texttt{-O3 -march=native -pthread
-          -DNDEBUG -funroll-loops -fomit-frame-pointer}
+    \item \textbf{Flags de compilação:} \breaktt{-O3 -march=native -pthread -DNDEBUG -funroll-loops -fomit-frame-pointer}
 \end{itemize}
 
 \subsection{Métricas do Corpus}
 \label{subsec:metricas}
 
-O corpus processado (arquivo \texttt{abcnews-date-text.csv}) contém:
+Após a Etapa~1, o sistema materializa o vocabulário global e o corpus
+tokenizado. Para o arquivo \texttt{abcnews-date-text.csv} (Kaggle), obtiveram-se
+as seguintes métricas agregadas:
 
 \begin{itemize}
     \item \textbf{1.243.846} manchetes válidas
@@ -657,34 +701,47 @@ O corpus processado (arquivo \texttt{abcnews-date-text.csv}) contém:
 \subsection{Tempos de Execução}
 \label{subsec:tempos}
 
-Os tempos foram medidos com o script \texttt{scripts/benchmark.py}, executando
-o programa 10 vezes e calculando a mediana para mitigar a variação causada por
-\textit{page cache} e processos em segundo plano.
+Os tempos foram medidos com o script \texttt{tools/benchmark.py}, executando
+o programa \textbf{100 vezes} (após 3 \textit{warmups} descartados) e calculando
+a mediana para mitigar a variação causada por \textit{page cache} e processos em
+segundo plano. Os dados completos estão em
+\texttt{tools/benchmark/benchmark\_100.json}.
 
 \begin{table}[H]
     \centering
-    \caption{Tempos de execução por etapa (mediana de 10 execuções).}
+    \caption{Tempos de execução por etapa (mediana de 100 execuções).}
     \label{tab:tempos}
     \begin{tabular}{lccc}
         \toprule
         \textbf{Etapa} & \textbf{Mínimo} & \textbf{Mediana} & \textbf{Máximo} \\
         \midrule
-        1 --- Leitura + Tokenização & 0,178 s & 0,189 s & 0,199 s \\
-        2 --- Frequências / janelas & 0,021 s & 0,022 s & 0,023 s \\
-        3 --- Índice invertido      & 0,091 s & 0,093 s & 0,131 s \\
-        4 --- Similaridade (10 consultas) & 0,115 s & 0,122 s & 0,139 s \\
+        1 --- Leitura + Tokenização & 0,238 s & 0,260 s & 0,292 s \\
+        2 --- Frequências / janelas & 0,037 s & 0,037 s & 0,046 s \\
+        3 --- Índice invertido      & 0,116 s & 0,118 s & 0,159 s \\
+        4 --- Similaridade (10 consultas) & 0,176 s & 0,178 s & 0,188 s \\
         \midrule
-        \textbf{Total} & \textbf{0,412 s} & \textbf{0,423 s} & \textbf{0,477 s} \\
+        \textbf{Total} & \textbf{0,572 s} & \textbf{0,593 s} & \textbf{0,666 s} \\
         \bottomrule
     \end{tabular}
 \end{table}
 
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{graficos/grafico_etapas.pdf}
+    \caption{Distribuição do tempo de CPU por etapa (mediana de 100 execuções).}
+    \label{fig:etapas}
+\end{figure}
+
 O custo é dominado pela Etapa~1 (leitura e tokenização), responsável por
-aproximadamente 44,6\% do tempo total. A Etapa~2 é a mais rápida (cerca de
-5,1\%), pois opera sobre vetores indexados por ID sem \textit{hashing}.
+aproximadamente 43,8\% do tempo total. A Etapa~2 é a mais rápida (cerca de
+6,3\%), pois opera sobre vetores indexados por ID sem \textit{hashing}.
+A Figura~\ref{fig:etapas} resume visualmente a participação de cada etapa.
 
 \subsection{Distribuição Percentual do Tempo}
 \label{subsec:distribuicao}
+
+Normalizando os tempos pela mediana total (0,593 s), obtém-se a participação
+relativa de cada etapa no pipeline completo:
 
 \begin{table}[H]
     \centering
@@ -694,16 +751,60 @@ aproximadamente 44,6\% do tempo total. A Etapa~2 é a mais rápida (cerca de
         \toprule
         \textbf{Etapa} & \textbf{\% do total} \\
         \midrule
-        1 --- Leitura + Tokenização & 44,6\% \\
-        2 --- Frequências / janelas & 5,1\% \\
-        3 --- Índice invertido      & 22,0\% \\
-        4 --- Similaridade          & 28,7\% \\
+        1 --- Leitura + Tokenização & 43,8\% \\
+        2 --- Frequências / janelas & 6,3\% \\
+        3 --- Índice invertido      & 19,9\% \\
+        4 --- Similaridade          & 30,0\% \\
         \bottomrule
     \end{tabular}
 \end{table}
 
+\subsection{Escalabilidade do Multithreading (Etapa~1)}
+\label{subsec:multithreading}
+
+A Etapa~1 domina o tempo total; medimos sua escalabilidade variando
+\texttt{MONITOR\_THREADS} (número de blocos/\textit{threads} no \texttt{LeitorDados})
+combinado com \texttt{taskset -c} para afinidade de CPU. O script
+\texttt{tools/benchmark\_threads.py} executa 100 medições por configuração
+(3 \textit{warmups} descartados); os dados estão em
+\texttt{tools/benchmark/threads.json}.
+
+\begin{table}[H]
+    \centering
+    \caption{Tempo da Etapa~1 por número de \textit{threads} (mediana).}
+    \label{tab:threads}
+    \begin{tabular}{rrr}
+        \toprule
+        \textbf{Threads} & \textbf{Etapa~1 (mediana)} & \textbf{Aceleração} \\
+        \midrule
+        1  & 0,712 s & 1,0$\times$ \\
+        4  & 0,392 s & 1,8$\times$ \\
+        8  & 0,298 s & 2,4$\times$ \\
+        12 & 0,281 s & 2,5$\times$ \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=\textwidth]{graficos/grafico_threads.pdf}
+    \caption{Escalabilidade da Etapa~1 com \texttt{MONITOR\_THREADS} e \texttt{taskset}
+             (mediana de 100 execuções por configuração).}
+    \label{fig:threads}
+\end{figure}
+
+O ganho é \textbf{sublinear}: de 1 para 12 \textit{threads} a aceleração é de
+2,5$\times$, não 12$\times$, pois a leitura via \texttt{mmap} envolve
+\textit{page faults} do kernel e a tokenização é limitada por largura de banda
+de memória, não apenas por CPU. A Figura~\ref{fig:threads} ilustra esse
+comportamento.
+
 \subsection{Análise Assintótica}
 \label{subsec:analise}
+
+Para contextualizar os tempos medidos, resume-se abaixo a complexidade de
+tempo e espaço de cada etapa em função das grandezas do corpus. As notações
+utilizadas são:
 
 Sejam:
 \begin{itemize}
@@ -718,7 +819,7 @@ Sejam:
     \centering
     \caption{Complexidades assintóticas.}
     \label{tab:complexidade}
-    \begin{tabularx}{\textwidth}{lXX}
+    \begin{tabularx}{\textwidth}{l>{\RaggedRight\arraybackslash}X>{\RaggedRight\arraybackslash}X}
         \toprule
         \textbf{Etapa} & \textbf{Tempo} & \textbf{Espaço} \\
         \midrule
@@ -735,8 +836,17 @@ Sejam:
 \section{Rankings e Resultados}
 \label{sec:rankings}
 
+Além dos tempos, o sistema gera rankings globais de frequência e emergência, além
+de blocos de similaridade por consulta. A seguir, exemplos representativos
+extraídos dos arquivos \texttt{results/*.dat} produzidos na execução de referência.
+
 \subsection{Top-10 Palavras Mais Frequentes}
 \label{subsec:top10-frequentes}
+
+O ranking global de frequência reflete o vocabulário dominante do corpus após
+a tokenização. A Tabela~\ref{tab:frequentes} resume as dez palavras mais
+recorrentes; o arquivo completo com 100 entradas está em
+\texttt{results/top100\_frequentes.dat}.
 
 \begin{table}[H]
     \centering
@@ -769,6 +879,11 @@ Termos como \texttt{police}, \texttt{fire}, \texttt{crash}, \texttt{murder} e
 
 \subsection{Top-10 Palavras Emergentes}
 \label{subsec:top10-emergentes}
+
+As palavras emergentes são aquelas cuja taxa de crescimento $C(p)$ entre a
+primeira e a última janela temporal é mais elevada. A Tabela~\ref{tab:emergentes}
+destaca os dez termos com maior crescimento relativo no período coberto pelo
+dataset.
 
 \begin{table}[H]
     \centering
@@ -809,37 +924,43 @@ resultados de similaridade.
     \centering
     \caption{Exemplos de consultas e manchetes similares encontradas.}
     \label{tab:similares}
-    \begin{tabularx}{\textwidth}{llX}
+    \begin{tabular}{@{}
+        >{\RaggedRight\arraybackslash\hspace{0pt}}p{0.34\textwidth}
+        c
+        >{\RaggedRight\arraybackslash\hspace{0pt}}p{0.48\textwidth}
+    @{}}
         \toprule
         \textbf{Consulta} & \textbf{Jaccard} & \textbf{Similar} \\
         \midrule
-        \texttt{biden endorses obama for president} & 80\% & \texttt{barack obama endorses joe biden for president} \\
+        \breaktt{biden endorses obama for president} & 80\% & \breaktt{barack obama endorses joe biden for president} \\
         \multicolumn{3}{l}{\hfill\textit{Key-words:} barack, biden, obama} \\
         \midrule
-        \texttt{world health organization pandemic} & 71\% & \texttt{world health organization schools} \\
-        \texttt{covid coronavirus} &      & \texttt{coronavirus covid 19} \\
+        \breaktt{world health organization pandemic} & 71\% & \breaktt{world health organization schools} \\
+        \breaktt{covid coronavirus} &      & \breaktt{coronavirus covid 19} \\
         \multicolumn{3}{l}{\hfill\textit{Key-words:} coronavirus, covid} \\
         \midrule
-        \texttt{sydney morning briefing} & 83\% & \texttt{sydney morning briefing thursday} \\
-        \texttt{thursday april 23} &      & \texttt{april 9 coronavirus} \\
+        \breaktt{sydney morning briefing} & 83\% & \breaktt{sydney morning briefing thursday} \\
+        \breaktt{thursday april 23} &      & \breaktt{april 9 coronavirus} \\
         \multicolumn{3}{l}{\hfill\textit{Key-words:} coronavirus} \\
         \midrule
-        \texttt{meghan markle prince harry} & 67\% & \texttt{meghan markle and prince harry} \\
-        \texttt{princess mary royal wedding} &      & \texttt{how to watch royal wedding} \\
+        \breaktt{meghan markle prince harry} & 67\% & \breaktt{meghan markle and prince harry} \\
+        \breaktt{princess mary royal wedding} &      & \breaktt{how to watch royal wedding} \\
         \multicolumn{3}{l}{\hfill\textit{Key-words:} blog, markle, meghan} \\
         \midrule
-        \texttt{1 in 12 qld drivers test} & 80\% & \texttt{hundreds of qld drivers test} \\
-        \texttt{positive to drugs} &      & \texttt{positive for drugs} \\
+        \breaktt{1 in 12 qld drivers test} & 80\% & \breaktt{hundreds of qld drivers test} \\
+        \breaktt{positive to drugs} &      & \breaktt{positive for drugs} \\
         \multicolumn{3}{l}{\hfill\textit{Key-words:} nenhuma} \\
         \bottomrule
-    \end{tabularx}
+    \end{tabular}
 \end{table}
 
 \section{Otimizações Implementadas}
 \label{sec:otimizacoes}
 
-O sistema incorpora diversas otimizações que, em conjunto, permitem processar
-1,24 milhão de manchetes em aproximadamente 0,42 segundo:
+Além das escolhas de estrutura de dados, o código incorpora otimizações
+pontuais em I/O, \textit{hashing}, paralelismo e ordenação parcial. Em
+conjunto, elas permitem processar 1,24 milhão de manchetes em aproximadamente
+0,59 segundo (mediana de 100 execuções):
 
 \begin{enumerate}
     \item \textbf{Tokens como inteiros (\texttt{WordId = uint32\_t}):}
@@ -884,6 +1005,10 @@ limitações do sistema e os pontos de melhoria futura.
 \subsection{Trade-offs e Decisões de Projeto}
 \label{subsec:tradeoffs}
 
+Durante o desenvolvimento, algumas alternativas de implementação foram
+avaliadas e descartadas com base em medições. Os principais trade-offs
+identificados são:
+
 \begin{itemize}
     \item \textbf{\texttt{mmap} vs.\ leitura sequencial:} o uso de \texttt{mmap}
           oferece desempenho superior ao eliminar cópias de buffer, mas depende
@@ -918,6 +1043,9 @@ limitações do sistema e os pontos de melhoria futura.
 
 \subsection{Limitações Identificadas}
 \label{subsec:limitacoes}
+
+Apesar do desempenho alcançado, o sistema apresenta limitações funcionais e
+de portabilidade que devem ser consideradas na interpretação dos resultados:
 
 \begin{itemize}
     \item \textbf{\textit{Threshold} de similaridade:} a constante
@@ -956,7 +1084,7 @@ limitações do sistema e os pontos de melhoria futura.
 \subsection{Análise de Gargalos}
 \label{subsec:gargalos}
 
-A Etapa~1 (leitura + tokenização) domina o tempo de execução (~44,6\%), conforme
+A Etapa~1 (leitura + tokenização) domina o tempo de execução (~43,8\%), conforme
 mostram os benchmarks. Isso é esperado, pois envolve:
 \begin{itemize}
     \item Leitura de 61 MB do disco (ou \textit{page cache}) via \texttt{mmap}.
@@ -965,12 +1093,16 @@ mostram os benchmarks. Isso é esperado, pois envolve:
     \item Sincronização e \textit{merge} de $N$ dicionários locais.
 \end{itemize}
 
-A Etapa~3 (índice invertido, ~22,0\%) e Etapa~4 (similaridade, ~28,7\%) têm pesos
-próximos. A Etapa~2 (frequências, ~5,1\%) é a mais rápida por operar sobre
+A Etapa~3 (índice invertido, ~19,9\%) e Etapa~4 (similaridade, ~30,0\%) têm pesos
+significativos. A Etapa~2 (frequências, ~6,3\%) é a mais rápida por operar sobre
 vetores indexados por ID sem \textit{hashing}.
 
 \subsection{Trabalhos Futuros e Melhorias Possíveis}
 \label{subsec:melhorias}
+
+Com base nos gargalos observados e nas decisões de projeto, listam-se
+possíveis evoluções que poderiam ampliar desempenho, conformidade com a
+especificação ou cobertura linguística:
 
 \begin{enumerate}
     \item \textbf{Índice invertido durante a leitura:} fundir a construção do
@@ -981,10 +1113,10 @@ vetores indexados por ID sem \textit{hashing}.
           \texttt{-fprofile-generate} e \texttt{-fprofile-use} pode trazer
           ganhos marginais adicionais, mas o benefício é limitado para um
           \textit{workload} predominantemente I/O-bound.
-    \item \textbf{Reintrodução da poda por tamanho:} a remoção do \textit{size
-          pruning} aumentou o número de candidatos processados na Etapa~4,
-          elevando seu tempo de ~0,095\,s para ~0,150\,s. Reimplementar a poda
-          pode recuperar esse desempenho.
+    \item \textbf{Otimização adicional na Etapa~4:} técnicas como \textit{size
+          pruning} (poda por tamanho) poderiam reduzir candidatos antes do
+          Jaccard, mas foram removidas a pedido do professor; a versão final
+          confia no índice invertido e na deduplicação por texto.
     \item \textbf{Correção do \textit{threshold} de similaridade:} alterar a
           constante \texttt{LIMIAR\_SIMILARIDADE} de \texttt{0.0} para
           \texttt{0.7}, conforme a especificação.
@@ -998,7 +1130,8 @@ vetores indexados por ID sem \textit{hashing}.
 \label{sec:conclusao}
 
 O sistema desenvolvido processa 1,24 milhão de manchetes em aproximadamente
-0,42 segundos, atendendo a todos os requisitos da especificação. A combinação
+0,59 segundos (mediana de 100 execuções no Intel Core i7-1255U), atendendo
+a todos os requisitos da especificação. A combinação
 de estruturas de dados eficientes (dicionário \textit{hash} customizado,
 armazenamento \textit{flat} de tokens (SoA), índice invertido vetorizado e
 mecanismo de \textit{stamp array}) com algoritmos de ordenação parcial e
@@ -1022,26 +1155,33 @@ As principais contribuições técnicas incluem:
 
 O código segue os princípios da Programação Orientada a Objetos com classes
 coesas e baixo acoplamento, acompanhado de \texttt{Makefile} funcional com
-flags de alta performance (\texttt{-O3 -march=native -pthread}).
+flags de alta performance (\breaktt{-O3 -march=native -pthread}).
+
+\section*{Referências}
+\addcontentsline{toc}{section}{Referências}
+\label{sec:referencias}
 
 \begin{thebibliography}{99}
-
-\bibitem{kaggle-headlines}
-Therohk. \textit{A Million News Headlines}. Kaggle, 2018.
-\\\url{https://www.kaggle.com/datasets/therohk/million-headlines}
-
-\bibitem{repositorio}
-Kairo Henrique Ferreira Martins, Igor Moreira Lopes, Heitor Henrique Zonho.
-\textit{Monitoramento de Tendências em Manchetes de Notícias}. GitHub, 2026.
-\\\url{https://github.com/KairoHenrique/Monitoramento-de-Tendencias-em-Manchetes-de-Noticias}
+\sloppy
 
 \bibitem{fnv}
 Fowler, G., Noll, L. C., Vo, K.-P., Eastlake, D. \textit{The FNV Non-Cryptographic
-Hash Algorithm}. IETF, 2011. \\\url{https://tools.ietf.org/html/draft-eastlake-fnv-17}
+Hash Algorithm}. IETF, 2011.
+\biburl{https://tools.ietf.org/html/draft-eastlake-fnv-17}{tools.ietf.org/html/draft-eastlake-fnv-17}
+
+\bibitem{repositorio}
+Heitor Henrique Zonho, Igor Moreira Lopes, Kairo Henrique Ferreira Martins.
+\textit{Monitoramento de Tendências em Manchetes de Notícias}. GitHub, 2026.
+\biburl{https://github.com/KairoHenrique/Monitoramento-de-Tendencias-em-Manchetes-de-Noticias}{github.com/KairoHenrique/Monitoramento-de-Tendencias-em-Manchetes-de-Noticias}
 
 \bibitem{stroustrup}
 Stroustrup, B. \textit{The C++ Programming Language}, 4th ed. Addison-Wesley, 2013.
 
+\bibitem{kaggle-headlines}
+Therohk. \textit{A Million News Headlines}. Kaggle, 2018.
+\biburl{https://www.kaggle.com/datasets/therohk/million-headlines}{kaggle.com/datasets/therohk/million-headlines}
+
+\fussy
 \end{thebibliography}
 
 \end{document}
