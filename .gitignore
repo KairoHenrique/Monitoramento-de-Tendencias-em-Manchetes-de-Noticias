@@ -13,6 +13,10 @@ monitor
 # Graficos gerados localmente a partir do benchmark
 docs/graficos/grafico_*.svg
 docs/graficos/grafico_*.pdf
+!docs/graficos/grafico_etapas.svg
+!docs/graficos/grafico_threads.svg
+!docs/graficos/grafico_etapas.pdf
+!docs/graficos/grafico_threads.pdf
 
 # Saida de benchmark (JSON/logs locais)
 tools/benchmark/*.json

@@ -385,8 +385,7 @@ para otimizar a paginação sob demanda do sistema operacional. O cabeçalho
 
 O arquivo é dividido em $N$ blocos de tamanho aproximadamente igual, alinhados
 ao início de linha (\texttt{LeitorDados.cpp}, linhas~157--167), onde $N$ é
-\texttt{std::thread::hardware\_concurrency()} por padrão, ou o valor de
-\texttt{MONITOR\_THREADS} quando definido (útil em benchmarks controlados).
+\texttt{std::thread::hardware\_concurrency()}.
 
 Cada \textit{thread} processa seu bloco com um dicionário e vetor de manchetes
 \textbf{locais} (estrutura \texttt{ParteLocal}), eliminando qualquer contenção
@@ -762,12 +761,14 @@ relativa de cada etapa no pipeline completo:
 \subsection{Escalabilidade do Multithreading (Etapa~1)}
 \label{subsec:multithreading}
 
-A Etapa~1 domina o tempo total; medimos sua escalabilidade variando
-\texttt{MONITOR\_THREADS} (número de blocos/\textit{threads} no \texttt{LeitorDados})
-combinado com \texttt{taskset -c} para afinidade de CPU. O script
-\texttt{tools/benchmark\_threads.py} executa 100 medições por configuração
-(3 \textit{warmups} descartados); os dados estão em
-\texttt{tools/benchmark/threads.json}.
+A Etapa~1 domina o tempo total e usa
+\texttt{std::thread::hardware\_concurrency()} \textit{threads} no executável
+final. Durante o desenvolvimento, medimos offline como o tempo de
+leitura/tokenização escala com 1, 4, 8 e 12 \textit{threads} (100 medições
+por configuração, mediana). A Tabela~\ref{tab:threads} e a
+Figura~\ref{fig:threads} registram esses resultados de referência; o repositório
+não expõe mais variável de ambiente para variar o paralelismo em tempo de
+execução.
 
 \begin{table}[H]
     \centering
@@ -788,8 +789,8 @@ combinado com \texttt{taskset -c} para afinidade de CPU. O script
 \begin{figure}[H]
     \centering
     \includegraphics[width=\textwidth]{graficos/grafico_threads.pdf}
-    \caption{Escalabilidade da Etapa~1 com \texttt{MONITOR\_THREADS} e \texttt{taskset}
-             (mediana de 100 execuções por configuração).}
+    \caption{Escalabilidade da Etapa~1 --- medição de referência (mediana de 100
+             execuções por configuração, ambiente i7-1255U).}
     \label{fig:threads}
 \end{figure}
 

@@ -51,5 +51,4 @@ echo "    --log-file tools/benchmark/benchmark_100.log \\"
 echo "    --json-out tools/benchmark/benchmark_100.json"
 echo
 echo "Depois:"
-echo "  python3 tools/gerar_graficos.py --json tools/benchmark/benchmark_100.json \\"
-echo "    --threads-json tools/benchmark/threads.json"
+echo "  python3 tools/gerar_graficos.py --json tools/benchmark/benchmark_100.json"

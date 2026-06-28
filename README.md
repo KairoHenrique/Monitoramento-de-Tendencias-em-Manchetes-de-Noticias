@@ -93,9 +93,8 @@ Monitoramento-de-Tendencias-em-Manchetes-de-Noticias/
 │   └── especificacao/            # Enunciado do trabalho (pratica.txt)
 └── tools/                        # Scripts auxiliares (não fazem parte do binário)
     ├── benchmark.py              # Mediana de tempos por etapa
-    ├── benchmark_threads.py      # Escalabilidade da Etapa 1
     ├── preparar_benchmark.sh     # Compila e prepara ambiente de medição
-    ├── gerar_graficos.py         # Gera docs/graficos/* a partir do JSON
+    ├── gerar_graficos.py         # Gera docs/graficos/grafico_etapas.* a partir do JSON
     ├── gerar_consultas.py        # Gera consultas de teste em data/consultas/
     └── benchmark/                # JSON e logs de benchmark (gerados localmente)
 ```
@@ -192,9 +191,10 @@ testado e descartado** (contenção de memória; sem ganho líquido).
 
 ### Impacto do multithreading
 
-Como a Etapa 1 é a dominante, ela foi paralelizada. Medição nesta máquina
-(i7-1255U, 12 threads) com `MONITOR_THREADS` + `taskset` — mediana de **100**
-execuções por configuração (`tools/benchmark_threads.py --runs 100`):
+A Etapa 1 usa `std::thread::hardware_concurrency()` threads (12 no ambiente de
+referência). Durante o desenvolvimento, medimos como o tempo da leitura/tokenização
+varia com 1, 4, 8 e 12 threads — **resultados de referência** abaixo (não
+reproduzíveis pelo repositório atual, que fixa o paralelismo pelo hardware):
 
 ![Escalabilidade da Etapa 1](docs/graficos/grafico_threads.svg)
 
@@ -205,18 +205,12 @@ execuções por configuração (`tools/benchmark_threads.py --runs 100`):
 | 8 | 0,298 s | 2,4× |
 | 12 | 0,281 s | **2,5×** |
 
-> `MONITOR_THREADS=N` controla quantas threads o `LeitorDados` usa;
-> `taskset -c` fixa a afinidade de CPU (ex.: 4 threads em cores 0–3).
-
 **Discussão.** O ganho é real, porém **sublinear**: a leitura via `mmap` envolve
 *page faults* tratados pelo kernel e a tokenização é limitada por **largura de
-banda de memória**, não só por CPU. Paralelizar a **Etapa 1** reduz o tempo de
-~0,71 s (1 thread) para ~0,28 s (12 threads). As Etapas 2–4 permanecem
-**sequenciais** de propósito; paralelizar 2+3 foi testado sem ganho (contenção
-de memória).
-
-> Os tempos são impressos ao final de cada execução do programa. Gráficos:
-> `python3 tools/gerar_graficos.py --json tools/benchmark/benchmark_100.json --threads-json tools/benchmark/threads.json`.
+banda de memória**, não só por CPU. Na execução normal do programa, a Etapa~1
+usa todas as threads lógicas disponíveis (~0,26 s nesta máquina). As Etapas 2–4
+permanecem **sequenciais** de propósito; paralelizar 2+3 foi testado sem ganho
+(contenção de memória).
 
 ## 📊 Benchmark
 
@@ -243,21 +237,17 @@ O comando acima:
 - grava log completo em `tools/benchmark/benchmark_100.log`;
 - grava estatísticas (min/média/mediana/máx/desvio) em JSON.
 
-Depois de rodar, gere os gráficos:
+Depois de rodar, gere o gráfico de tempos por etapa:
 
 ```bash
 python3 tools/gerar_graficos.py \
-  --json tools/benchmark/benchmark_100.json \
-  --threads-json tools/benchmark/threads.json
-# saida: docs/graficos/grafico_*.svg e PDFs para docs/relatorio.tex
+  --json tools/benchmark/benchmark_100.json
+# saida: docs/graficos/grafico_etapas.svg (+ PDF para docs/relatorio.tex)
 ```
 
-**Multithreading (Etapa 1):**
-
-```bash
-python3 tools/benchmark_threads.py --runs 100 --warmup 3
-# saida: tools/benchmark/threads.json
-```
+O gráfico de escalabilidade multithreading (`docs/graficos/grafico_threads.svg`)
+está versionado como **referência** da análise de desenvolvimento; não há script
+no repositório para reproduzi-lo.
 
 **Dica:** com `data/input.csv` presente, o benchmark usa o corpus completo
 (~1,24M manchetes). Sem o CSV, o comando falha — baixe o dataset do Kaggle antes.
