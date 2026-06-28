@@ -6,6 +6,9 @@
   <img src="https://img.shields.io/badge/platform-Linux-FCC624?style=flat-square&logo=linux&logoColor=black" alt="Linux">
   <img src="https://img.shields.io/badge/build-Make-427819?style=flat-square" alt="Make">
   <img src="https://img.shields.io/badge/AEDS%20I-CEFET--MG-8B0000?style=flat-square" alt="AEDS I CEFET-MG">
+  <a href="https://github.com/KairoHenrique/Monitoramento-de-Tendencias-em-Manchetes-de-Noticias">
+    <img src="https://img.shields.io/badge/reposit%C3%B3rio-GitHub-181717?style=flat-square&logo=github&logoColor=white" alt="GitHub">
+  </a>
 </p>
 
 ## 📃 Introdução
@@ -147,20 +150,19 @@ Para entender **o que o algoritmo de fato faz** em termos de custo, instrumentam
 cada etapa com `std::chrono` sobre a base completa (**1.243.846** manchetes válidas,
 **98.226** palavras únicas, **6.300.075** tokens, média **5,065** tokens/manchete).
 
-**Execução de referência** (`make run`, Debian 13, i7-1255U, 12 threads, *page cache*
+**Execução de referência** (`make run`, Debian 13, i5-10210U, 8 threads, *page cache*
 quente):
 
 | Etapa | Tempo (CPU) | % do total |
 |-------|------------:|-----------:|
-| 1 — Leitura + Tokenização | 0,287 s | ~50% |
-| 2 — Frequências / janelas | 0,038 s | ~6% |
-| 3 — Índice invertido | 0,121 s | ~21% |
-| 4 — Similaridade (10 consultas) | 0,134 s | ~23% |
-| **Total** | **0,581 s** | 100% |
+| 1 — Leitura + Tokenização | 0,599 s | ~54% |
+| 2 — Frequências / janelas | 0,056 s | ~5% |
+| 3 — Índice invertido | 0,199 s | ~18% |
+| 4 — Similaridade (10 consultas) | 0,251 s | ~23% |
+| **Total** | **1,105 s** | 100% |
 
 Para comparações estáveis entre versões, use a **mediana de N execuções**
-(`python3 scripts/benchmark.py --runs 20`). Os gráficos abaixo usam mediana histórica
-de 20 runs (~0,60 s total).
+(`python3 scripts/benchmark.py --runs 20`). Os gráficos abaixo usam mediana histórica.
 
 ### Onde o tempo é gasto
 
@@ -168,11 +170,11 @@ de 20 runs (~0,60 s total).
 
 | Etapa | Tempo (CPU) | Observação |
 |-------|------------:|-----------|
-| 1 — Leitura + Tokenização | ~0,29–0,51 s | dominante (~50–70% do total) |
-| 2 — Frequências / janelas | ~0,04 s | ~6% |
-| 3 — Índice invertido | ~0,12–0,13 s | ~21–22% |
-| 4 — Similaridade (Jaccard) | ~0,13–0,15 s (10 consultas) | ~23–25% |
-| **Total** | **~0,58–0,60 s** | 100% |
+| 1 — Leitura + Tokenização | ~0,60 s | dominante (~54% do total) |
+| 2 — Frequências / janelas | ~0,06 s | ~5% |
+| 3 — Índice invertido | ~0,20 s | ~18% |
+| 4 — Similaridade (Jaccard) | ~0,25 s (10 consultas) | ~23% |
+| **Total** | **~1,10 s** | 100% |
 
 **Discussão.** O custo continua dominado pela **Etapa 1** (I/O + tokenização).
 A Etapa 4 inclui *seek* no CSV para cada similar impresso (~10 leituras por consulta),
@@ -194,14 +196,14 @@ o número de núcleos disponíveis (via `taskset`):
 |--------:|--------:|-----------:|
 | 1 | 1,676 s | 1,0× |
 | 4 | 0,847 s | 2,0× |
-| 12 | 0,508 s | **3,3×** |
+| 8 | 0,508 s | **3,3×** |
 
 > Medido com `taskset -c` (mediana de 5 execuções por configuração).
 
 **Discussão.** O ganho é real, porém **sublinear**: a leitura via `mmap` envolve
 *page faults* tratados pelo kernel e a tokenização é limitada por **largura de
 banda de memória**, não só por CPU. Ainda assim, paralelizar a **Etapa 1** derruba
-o tempo dela de ~1,68 s (1 núcleo) para ~0,51 s (12 núcleos). As Etapas 2–4
+o tempo dela de ~1,68 s (1 núcleo) para ~0,51 s (8 núcleos). As Etapas 2–4
 permanecem **sequenciais** de propósito: já custam dezenas/centenas de ms, e
 paralelizar 2+3 foi testado sem ganho (contenção de memória).
 
@@ -335,8 +337,8 @@ impresso no terminal.
 
 ## 💻 Ambiente de teste
 
-- **Processador:** 12th Gen Intel® Core™ i7-1255U (12 *threads* lógicas)
-- **Memória RAM:** 40 GB
+- **Processador:** 10th Gen Intel® Core™ i5-10210U (8 *threads* lógicas)
+- **Memória RAM:** 7,5 GB
 - **Sistema Operacional:** Debian GNU/Linux 13
 - **Compilador:** GCC (g++), C++17
 

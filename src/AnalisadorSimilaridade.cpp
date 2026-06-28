@@ -336,7 +336,7 @@ void AnalisadorSimilaridade::salvarOutputDat(
         saida << resultado.textoOriginal << '\n';
 
         if (resultado.similares.empty()) {
-            saida << "Nenhuma manchete atingiu 70% de similaridade.\n";
+            saida << "Nenhuma manchete similar encontrada.\n";
         } else {
             std::unordered_set<std::string> textosEscritos;
             textosEscritos.reserve(resultado.similares.size() + 1);
@@ -365,5 +365,4 @@ void AnalisadorSimilaridade::salvarOutputDat(
         }
     }
 
-    std::cout << "Arquivo '" << caminhoSaida << "' gerado com sucesso!" << std::endl;
 }

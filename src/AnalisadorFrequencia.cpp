@@ -8,8 +8,6 @@
 // ==========================================
 void AnalisadorFrequencia::salvarRankings(const std::vector<PalavraRanking>& topFrequentes,
                                           const std::vector<PalavraRanking>& topEmergentes) {
-    std::cout << "Salvando resultados em arquivos..." << std::endl;
-
     std::ofstream outFreq("results/top100_frequentes.dat");
     if (outFreq.is_open()) {
         outFreq << "Rank;Palavra;Frequencia_Global\n";
@@ -33,8 +31,6 @@ void AnalisadorFrequencia::salvarRankings(const std::vector<PalavraRanking>& top
         std::cerr << "Erro ao criar results/top100_emergentes.dat" << std::endl;
     }
 
-    std::cout << "Arquivos 'results/top100_frequentes.dat' e 'results/top100_emergentes.dat' gerados com sucesso!"
-              << std::endl;
 }
 
 // ==========================================
