@@ -1,3 +1,5 @@
+<p align="center"><b>🇧🇷 Português</b> · <a href="README.en.md">🇺🇸 English</a> · <a href="README.es.md">🇪🇸 Español</a></p>
+
 # 📰 Monitoramento de Tendências em Manchetes de Notícias 📰
 
 <p align="center">
